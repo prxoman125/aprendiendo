@@ -9,13 +9,13 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- CSS PARA FIJAR EL ANCHO DE LA BARRA LATERAL AL 25% ---
+# --- CSS PARA FIJAR EL ANCHO DE LA BARRA LATERAL AL 20% ---
 st.markdown(
     """
     <style>
         [data-testid="stSidebar"] {
-            min-width: 25vw;
-            max-width: 25vw;
+            min-width: 20vw;
+            max-width: 20vw;
         }
     </style>
     """,
@@ -27,7 +27,6 @@ TEXTOS = {
     "Español": {
         "titulo": "Calculadora de Precisión MOA y MRAD",
         "subtitulo": "Cálculo trigonométrico exacto de correcciones angulares, ajuste de torretas y simulación de trayectoria.",
-        "idioma_label": "Idioma / Language",
         "panel_entrada": "Parámetros de Entrada",
         "panel_resultados": "Resultados y Ajuste",
         "unidad_dist": "Unidad de distancia",
@@ -67,7 +66,6 @@ TEXTOS = {
     "English": {
         "titulo": "MOA & MRAD Precision Calculator",
         "subtitulo": "Exact trigonometric calculation for angular corrections, turret adjustments, and trajectory simulation.",
-        "idioma_label": "Language / Idioma",
         "panel_entrada": "Input Parameters",
         "panel_resultados": "Results & Turret Adjustment",
         "unidad_dist": "Distance unit",
@@ -106,7 +104,7 @@ TEXTOS = {
     },
 }
 
-# --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS DE ENTRADA ---
+# --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS DE ENTRADA (20%) ---
 with st.sidebar:
   idioma = st.selectbox("Idioma / Language", ["Español", "English"])
   t = TEXTOS[idioma]
@@ -140,11 +138,9 @@ with st.sidebar:
   )
 
 # --- LÓGICA DE CONVERSIÓN Y CÁLCULO ---
-# 0: Metros, 1: Yardas
 dist_m = distancia if idx_dist == 0 else distancia * 0.9144
 unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
-# 0: cm, 1: mm, 2: in
 if idx_tam == 0:
   tam_m = tamano / 100.0
   unidad_tam_corta = "cm"
@@ -155,64 +151,38 @@ else:
   tam_m = tamano * 0.0254
   unidad_tam_corta = "in"
 
-# Ángulo real en radianes
 angulo_rad = math.atan(tam_m / dist_m)
-
-# Conversión exacta a MRAD y MOA
 mrad_exacto = angulo_rad * 1000.0
 moa_exacto = math.degrees(angulo_rad) * 60.0
 
-# Equivalencias lineales a la distancia ingresada (en cm)
 valor_1_mrad_cm = dist_m * math.tan(0.001) * 100.0
 valor_1_moa_cm = dist_m * math.tan(math.radians(1.0 / 60.0)) * 100.0
 
-# Cálculo de clics según índice seleccionado
-if idx_torreta == 0:  # 0.1 MRAD
+if idx_torreta == 0:
   clics = mrad_exacto / 0.1
-elif idx_torreta == 1:  # 0.05 MRAD
+elif idx_torreta == 1:
   clics = mrad_exacto / 0.05
-elif idx_torreta == 2:  # 1/4 MOA
+elif idx_torreta == 2:
   clics = moa_exacto / 0.25
-elif idx_torreta == 3:  # 1/8 MOA
+elif idx_torreta == 3:
   clics = moa_exacto / 0.125
-else:  # 1/2 MOA
+else:
   clics = moa_exacto / 0.50
 
-# --- PANEL PRINCIPAL (DERECHA): TÍTULO, RESULTADOS Y GRÁFICA ---
+# --- PANEL PRINCIPAL (DERECHA) ---
 st.title(t["titulo"])
 st.caption(t["subtitulo"])
 st.divider()
 
-with st.container(border=True):
-  st.subheader(t["panel_resultados"])
-
-  m_col1, m_col2, m_col3 = st.columns(3)
-
-  with m_col1:
-    st.metric(label=t["mrad_label"], value=f"{mrad_exacto:.3f} MRAD")
-    st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
-
-  with m_col2:
-    st.metric(label=t["moa_label"], value=f"{moa_exacto:.3f} MOA")
-    st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
-
-  with m_col3:
-    st.metric(
-        label=t["clics_titulo"], value=f"{round(clics)} {t['clics_unidad']}"
-    )
-    st.caption(f"{t['clics_exacto']} {clics:.2f} {t['clics_unidad']}")
-
-# --- GRÁFICA DE SIMULACIÓN DEL PROYECTIL ---
+# --- 1. PRIMERO: GRÁFICA DE SIMULACIÓN ARRIBA ---
 st.subheader(t["grafica_titulo"])
 
-# Generación de puntos para la curva de trayectoria
 num_puntos = 60
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
 
 fig = go.Figure()
 
-# 1. Línea de referencia (Línea de mira / Eje 0)
 fig.add_trace(
     go.Scatter(
         x=[0, distancia],
@@ -223,7 +193,6 @@ fig.add_trace(
     )
 )
 
-# 2. Trayectoria / Desplazamiento del proyectil
 fig.add_trace(
     go.Scatter(
         x=x_vals,
@@ -236,7 +205,6 @@ fig.add_trace(
     )
 )
 
-# 3. Marcadores de Origen e Impacto
 fig.add_trace(
     go.Scatter(
         x=[0, distancia],
@@ -255,7 +223,6 @@ fig.add_trace(
     )
 )
 
-# Ajuste visual del eje Y para que se aprecie bien incluso cuando la desviación es 0
 margen_y = max(tamano * 1.35, 5.0)
 
 fig.update_layout(
@@ -263,13 +230,54 @@ fig.update_layout(
     yaxis_title=f"{t['eje_y']} ({unidad_tam_corta})",
     yaxis=dict(range=[-margen_y * 0.25, margen_y]),
     xaxis=dict(range=[-distancia * 0.03, distancia * 1.08]),
-    height=420,
-    margin=dict(l=20, r=20, t=30, b=20),
+    height=380,
+    margin=dict(l=20, r=20, t=20, b=20),
     legend=dict(
         orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1
     ),
     hovermode="x unified",
 )
 
-# Se agregó config={'displayModeBar': False} para ocultar la barra flotante de Plotly (zoom, pan, etc.)
 st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+st.divider()
+
+# --- 2. SEGUNDO: RESULTADOS ABAJO EN BOTONES / TARJETAS INDIVIDUALES ---
+st.subheader(t["panel_resultados"])
+
+r_col1, r_col2, r_col3 = st.columns(3)
+
+with r_col1:
+  with st.container(border=True):
+    st.metric(label=t["mrad_label"], value=f"{mrad_exacto:.3f} MRAD")
+    st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
+    st.button(
+        "Copiar MRAD",
+        key="btn_mrad",
+        use_container_width=True,
+        on_click=lambda: None,
+    )
+
+with r_col2:
+  with st.container(border=True):
+    st.metric(label=t["moa_label"], value=f"{moa_exacto:.3f} MOA")
+    st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
+    st.button(
+        "Copiar MOA",
+        key="btn_moa",
+        use_container_width=True,
+        on_click=lambda: None,
+    )
+
+with r_col3:
+  with st.container(border=True):
+    st.metric(
+        label=t["clics_titulo"], value=f"{round(clics)} {t['clics_unidad']}"
+    )
+    st.caption(f"{t['clics_exacto']} {clics:.2f} {t['clics_unidad']}")
+    st.button(
+        "Aplicar Clics",
+        key="btn_clics",
+        use_container_width=True,
+        on_click=lambda: None,
+    )
