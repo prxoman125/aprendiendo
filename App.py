@@ -9,13 +9,13 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- CSS PARA FIJAR EL ANCHO DE LA BARRA LATERAL AL 30% ---
+# --- CSS PARA FIJAR EL ANCHO DE LA BARRA LATERAL AL 25% ---
 st.markdown(
     """
     <style>
         [data-testid="stSidebar"] {
-            min-width: 30vw;
-            max-width: 30vw;
+            min-width: 25vw;
+            max-width: 25vw;
         }
     </style>
     """,
@@ -271,4 +271,5 @@ fig.update_layout(
     hovermode="x unified",
 )
 
-st.plotly_chart(fig, use_container_width=True)
+# Se agregó config={'displayModeBar': False} para ocultar la barra flotante de Plotly (zoom, pan, etc.)
+st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
