@@ -1,18 +1,29 @@
+import streamlit as st
 import math
 import plotly.graph_objects as go
-import streamlit as st
+import os
+
+# --- FORZAR MODO OSCURO NATIVO DE STREAMLIT AL INICIO ---
+os.makedirs(".streamlit", exist_ok=True)
+config_path = os.path.join(".streamlit", "config.toml")
+if not os.path.exists(config_path):
+    with open(config_path, "w") as f:
+        f.write('[theme]\nbase = "dark"\n')
 
 # --- CONFIGURACIÓN DE PÁGINA ---
 st.set_page_config(
     page_title="Calculadora Balística / Ballistic Calculator",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="expanded"
 )
 
-# --- CSS PARA TEMA NEGRO MONOCROMÁTICO Y ANCHO DE SIDEBAR AL 20% ---
-st.markdown(
-    """
+# --- CSS PARA OCULTAR BARRA SUPERIOR, SIDEBAR AL 20% Y TEMA MONOCROMÁTICO ---
+st.markdown("""
     <style>
+        /* Ocultar la barra superior nativa de Streamlit (GitHub, menú, deploy, etc.) */
+        [data-testid="stHeader"] {
+            display: none;
+        }
         /* Ancho del sidebar al 20% y fondo oscuro */
         [data-testid="stSidebar"] {
             min-width: 20vw;
@@ -34,9 +45,7 @@ st.markdown(
             color: #ffffff !important;
         }
     </style>
-    """,
-    unsafe_allow_html=True,
-)
+""", unsafe_allow_html=True)
 
 # --- DICCIONARIO DE TRADUCCIONES ---
 TEXTOS = {
@@ -49,11 +58,7 @@ TEXTOS = {
         "unidades_dist_opciones": ["Metros (m)", "Yardas (yd)"],
         "distancia": "Distancia al objetivo",
         "unidad_tam": "Unidad de desviación",
-        "unidades_tam_opciones": [
-            "Centímetros (cm)",
-            "Milímetros (mm)",
-            "Pulgadas (in)",
-        ],
+        "unidades_tam_opciones": ["Centímetros (cm)", "Milímetros (mm)", "Pulgadas (in)"],
         "tamano": "Desviación o tamaño",
         "torreta": "Valor por clic",
         "torreta_opciones": [
@@ -61,7 +66,7 @@ TEXTOS = {
             "0.05 MRAD (0.5 cm a 100 m)",
             "1/4 MOA (0.25 MOA)",
             "1/8 MOA (0.125 MOA)",
-            "1/2 MOA (0.50 MOA)",
+            "1/2 MOA (0.50 MOA)"
         ],
         "mrad_label": "Corrección MRAD",
         "moa_label": "Corrección MOA",
@@ -77,7 +82,7 @@ TEXTOS = {
         "linea_mira": "Línea de mira",
         "trayectoria_proyectil": "Proyectil",
         "punto_origen": "Origen",
-        "punto_impacto": "Impacto",
+        "punto_impacto": "Impacto"
     },
     "English": {
         "titulo": "MOA & MRAD Precision Calculator",
@@ -88,11 +93,7 @@ TEXTOS = {
         "unidades_dist_opciones": ["Meters (m)", "Yards (yd)"],
         "distancia": "Target distance",
         "unidad_tam": "Offset unit",
-        "unidades_tam_opciones": [
-            "Centimeters (cm)",
-            "Millimeters (mm)",
-            "Inches (in)",
-        ],
+        "unidades_tam_opciones": ["Centimeters (cm)", "Millimeters (mm)", "Inches (in)"],
         "tamano": "Impact offset or size",
         "torreta": "Turret click value",
         "torreta_opciones": [
@@ -100,7 +101,7 @@ TEXTOS = {
             "0.05 MRAD (0.5 cm at 100 m)",
             "1/4 MOA (0.25 MOA)",
             "1/8 MOA (0.125 MOA)",
-            "1/2 MOA (0.50 MOA)",
+            "1/2 MOA (0.50 MOA)"
         ],
         "mrad_label": "MRAD Correction",
         "moa_label": "MOA Correction",
@@ -116,71 +117,79 @@ TEXTOS = {
         "linea_mira": "Line of sight",
         "trayectoria_proyectil": "Projectile",
         "punto_origen": "Origin",
-        "punto_impacto": "Impact",
-    },
+        "punto_impacto": "Impact"
+    }
 }
 
 # --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS (20%) ---
 with st.sidebar:
-  idioma = st.selectbox("Idioma / Language", ["Español", "English"])
-  t = TEXTOS[idioma]
+    idioma = st.selectbox("Idioma / Language", ["Español", "English"])
+    t = TEXTOS[idioma]
+    
+    st.divider()
+    st.header(t["panel_entrada"])
+    
+    idx_dist = st.selectbox(
+        t["unidad_dist"],
+        range(len(t["unidades_dist_opciones"])),
+        format_func=lambda x: t["unidades_dist_opciones"][x]
+    )
+    distancia = st.number_input(
+        t["distancia"],
+        min_value=1.0,
+        value=100.0,
+        step=10.0
+    )
 
-  st.divider()
-  st.header(t["panel_entrada"])
+    idx_tam = st.selectbox(
+        t["unidad_tam"],
+        range(len(t["unidades_tam_opciones"])),
+        format_func=lambda x: t["unidades_tam_opciones"][x]
+    )
+    tamano = st.number_input(
+        t["tamano"],
+        min_value=0.0,
+        value=10.0,
+        step=0.5
+    )
 
-  idx_dist = st.selectbox(
-      t["unidad_dist"],
-      range(len(t["unidades_dist_opciones"])),
-      format_func=lambda x: t["unidades_dist_opciones"][x],
-  )
-  distancia = st.number_input(
-      t["distancia"], min_value=1.0, value=100.0, step=10.0
-  )
-
-  idx_tam = st.selectbox(
-      t["unidad_tam"],
-      range(len(t["unidades_tam_opciones"])),
-      format_func=lambda x: t["unidades_tam_opciones"][x],
-  )
-  tamano = st.number_input(t["tamano"], min_value=0.0, value=10.0, step=0.5)
-
-  idx_torreta = st.selectbox(
-      t["torreta"],
-      range(len(t["torreta_opciones"])),
-      format_func=lambda x: t["torreta_opciones"][x],
-  )
+    idx_torreta = st.selectbox(
+        t["torreta"],
+        range(len(t["torreta_opciones"])),
+        format_func=lambda x: t["torreta_opciones"][x]
+    )
 
 # --- LÓGICA DE CÁLCULO ---
 dist_m = distancia if idx_dist == 0 else distancia * 0.9144
 unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
 if idx_tam == 0:
-  tam_m = tamano / 100.0
-  unidad_tam_corta = "cm"
+    tam_m = tamano / 100.0
+    unidad_tam_corta = "cm"
 elif idx_tam == 1:
-  tam_m = tamano / 1000.0
-  unidad_tam_corta = "mm"
+    tam_m = tamano / 1000.0
+    unidad_tam_corta = "mm"
 else:
-  tam_m = tamano * 0.0254
-  unidad_tam_corta = "in"
+    tam_m = tamano * 0.0254
+    unidad_tam_corta = "in"
 
 angulo_rad = math.atan(tam_m / dist_m)
 mrad_exacto = angulo_rad * 1000.0
 moa_exacto = math.degrees(angulo_rad) * 60.0
 
-valor_1_mrad_cm = dist_m * math.tan(0.001) * 100.0
-valor_1_moa_cm = dist_m * math.tan(math.radians(1.0 / 60.0)) * 100.0
+valor_1_mrad_cm = (dist_m * math.tan(0.001)) * 100.0
+valor_1_moa_cm = (dist_m * math.tan(math.radians(1.0 / 60.0))) * 100.0
 
 if idx_torreta == 0:
-  clics = mrad_exacto / 0.1
+    clics = mrad_exacto / 0.1
 elif idx_torreta == 1:
-  clics = mrad_exacto / 0.05
+    clics = mrad_exacto / 0.05
 elif idx_torreta == 2:
-  clics = moa_exacto / 0.25
+    clics = moa_exacto / 0.25
 elif idx_torreta == 3:
-  clics = moa_exacto / 0.125
+    clics = moa_exacto / 0.125
 else:
-  clics = moa_exacto / 0.50
+    clics = moa_exacto / 0.50
 
 # --- PANEL PRINCIPAL ---
 st.title(t["titulo"])
@@ -193,45 +202,34 @@ y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
 
 fig = go.Figure()
 
-fig.add_trace(
-    go.Scatter(
-        x=[0, distancia],
-        y=[0, 0],
-        mode="lines",
-        name=t["linea_mira"],
-        line=dict(color="#555555", width=2, dash="dash"),
-    )
-)
+fig.add_trace(go.Scatter(
+    x=[0, distancia],
+    y=[0, 0],
+    mode="lines",
+    name=t["linea_mira"],
+    line=dict(color="#555555", width=2, dash="dash")
+))
 
-fig.add_trace(
-    go.Scatter(
-        x=x_vals,
-        y=y_vals,
-        mode="lines",
-        name=t["trayectoria_proyectil"],
-        line=dict(color="#ffffff", width=2.5),
-        fill="tonexty",
-        fillcolor="rgba(255, 255, 255, 0.05)",
-    )
-)
+fig.add_trace(go.Scatter(
+    x=x_vals,
+    y=y_vals,
+    mode="lines",
+    name=t["trayectoria_proyectil"],
+    line=dict(color="#ffffff", width=2.5),
+    fill="tonexty",
+    fillcolor="rgba(255, 255, 255, 0.05)"
+))
 
-fig.add_trace(
-    go.Scatter(
-        x=[0, distancia],
-        y=[0, tamano],
-        mode="markers+text",
-        name=t["punto_impacto"],
-        marker=dict(
-            size=[8, 10], color=["#888888", "#ffffff"], symbol=["circle", "x"]
-        ),
-        text=[
-            t["punto_origen"],
-            f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)",
-        ],
-        textposition=["top right", "top left"],
-        showlegend=False,
-    )
-)
+fig.add_trace(go.Scatter(
+    x=[0, distancia],
+    y=[0, tamano],
+    mode="markers+text",
+    name=t["punto_impacto"],
+    marker=dict(size=[8, 10], color=["#888888", "#ffffff"], symbol=["circle", "x"]),
+    text=[t["punto_origen"], f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)"],
+    textposition=["top right", "top left"],
+    showlegend=False
+))
 
 margen_y = max(tamano * 1.35, 5.0)
 
@@ -241,40 +239,39 @@ fig.update_layout(
     font=dict(color="#ffffff"),
     xaxis_title=f"{t['eje_x']} ({unidad_dist_corta})",
     yaxis_title=f"{t['eje_y']} ({unidad_tam_corta})",
-    yaxis=dict(
-        range=[-margen_y * 0.25, margen_y],
-        gridcolor="#1f1f1f",
-        zerolinecolor="#333333",
-    ),
-    xaxis=dict(
-        range=[-distancia * 0.03, distancia * 1.08], gridcolor="#1f1f1f"
-    ),
-    height=260,  # Altura reducida para que los resultados quepan sin hacer scroll
+    yaxis=dict(range=[-margen_y * 0.25, margen_y], gridcolor="#1f1f1f", zerolinecolor="#333333"),
+    xaxis=dict(range=[-distancia * 0.03, distancia * 1.08], gridcolor="#1f1f1f"),
+    height=260,
     margin=dict(l=10, r=10, t=10, b=10),
-    legend=dict(
-        orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1
-    ),
-    hovermode="x unified",
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    hovermode="x unified"
 )
 
 st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-# --- 2. RESULTADOS DEBAJO DE LA GRÁFICA (SIN BOTONES) ---
+# --- 2. RESULTADOS DEBAJO DE LA GRÁFICA ---
 r_col1, r_col2, r_col3 = st.columns(3)
 
 with r_col1:
-  with st.container(border=True):
-    st.metric(label=t["mrad_label"], value=f"{mrad_exacto:.3f} MRAD")
-    st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
-
+    with st.container(border=True):
+        st.metric(
+            label=t["mrad_label"],
+            value=f"{mrad_exacto:.3f} MRAD"
+        )
+        st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
+            
 with r_col2:
-  with st.container(border=True):
-    st.metric(label=t["moa_label"], value=f"{moa_exacto:.3f} MOA")
-    st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
+    with st.container(border=True):
+        st.metric(
+            label=t["moa_label"],
+            value=f"{moa_exacto:.3f} MOA"
+        )
+        st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
 
 with r_col3:
-  with st.container(border=True):
-    st.metric(
-        label=t["clics_titulo"], value=f"{round(clics)} {t['clics_unidad']}"
-    )
-    st.caption(f"{t['clics_exacto']} {clics:.2f}")
+    with st.container(border=True):
+        st.metric(
+            label=t["clics_titulo"],
+            value=f"{round(clics)} {t['clics_unidad']}"
+        )
+        st.caption(f"{t['clics_exacto']} {clics:.2f}")
