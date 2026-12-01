@@ -9,13 +9,29 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- CSS PARA FIJAR EL ANCHO DE LA BARRA LATERAL AL 20% ---
+# --- CSS PARA TEMA NEGRO MONOCROMÁTICO Y ANCHO DE SIDEBAR AL 20% ---
 st.markdown(
     """
     <style>
+        /* Ancho del sidebar al 20% y fondo oscuro */
         [data-testid="stSidebar"] {
             min-width: 20vw;
             max-width: 20vw;
+            background-color: #0b0b0b;
+        }
+        /* Fondo negro monocromático para toda la aplicación */
+        .stApp {
+            background-color: #000000;
+            color: #ffffff;
+        }
+        /* Ajuste de contenedores y textos */
+        div[data-testid="stContainer"] {
+            background-color: #121212;
+            border: 1px solid #262626 !important;
+            border-radius: 8px;
+        }
+        h1, h2, h3, h4, h5, h6, p, span, label {
+            color: #ffffff !important;
         }
     </style>
     """,
@@ -26,20 +42,20 @@ st.markdown(
 TEXTOS = {
     "Español": {
         "titulo": "Calculadora de Precisión MOA y MRAD",
-        "subtitulo": "Cálculo trigonométrico exacto de correcciones angulares, ajuste de torretas y simulación de trayectoria.",
-        "panel_entrada": "Parámetros de Entrada",
+        "subtitulo": "Cálculo trigonométrico exacto y simulación de trayectoria.",
+        "panel_entrada": "Parámetros",
         "panel_resultados": "Resultados y Ajuste",
         "unidad_dist": "Unidad de distancia",
         "unidades_dist_opciones": ["Metros (m)", "Yardas (yd)"],
         "distancia": "Distancia al objetivo",
-        "unidad_tam": "Unidad de desviación o tamaño",
+        "unidad_tam": "Unidad de desviación",
         "unidades_tam_opciones": [
             "Centímetros (cm)",
             "Milímetros (mm)",
             "Pulgadas (in)",
         ],
-        "tamano": "Desviación del impacto o tamaño del objetivo",
-        "torreta": "Valor por clic de la torreta",
+        "tamano": "Desviación o tamaño",
+        "torreta": "Valor por clic",
         "torreta_opciones": [
             "0.1 MRAD (1 cm a 100 m)",
             "0.05 MRAD (0.5 cm a 100 m)",
@@ -47,37 +63,37 @@ TEXTOS = {
             "1/8 MOA (0.125 MOA)",
             "1/2 MOA (0.50 MOA)",
         ],
-        "mrad_label": "Corrección en MRAD (Milirradianes)",
-        "moa_label": "Corrección en MOA (Minutos de Ángulo)",
-        "equiv_mrad": "A esta distancia, 1 MRAD equivale a",
-        "equiv_moa": "A esta distancia, 1 MOA equivale a",
+        "mrad_label": "Corrección MRAD",
+        "moa_label": "Corrección MOA",
+        "equiv_mrad": "1 MRAD =",
+        "equiv_moa": "1 MOA =",
         "clics_titulo": "Ajuste de Torreta",
         "clics_texto": "Corrección requerida:",
         "clics_unidad": "clics",
-        "clics_exacto": "Valor exacto sin redondeo:",
-        "grafica_titulo": "Simulación de Trayectoria y Desviación Angular",
-        "eje_x": "Distancia al objetivo",
-        "eje_y": "Desviación vertical / lateral",
-        "linea_mira": "Línea de mira (0)",
-        "trayectoria_proyectil": "Desplazamiento del proyectil",
-        "punto_origen": "Origen (Tirador)",
-        "punto_impacto": "Impacto / Objetivo",
+        "clics_exacto": "Exacto:",
+        "grafica_titulo": "Simulación de Trayectoria",
+        "eje_x": "Distancia",
+        "eje_y": "Desviación",
+        "linea_mira": "Línea de mira",
+        "trayectoria_proyectil": "Proyectil",
+        "punto_origen": "Origen",
+        "punto_impacto": "Impacto",
     },
     "English": {
         "titulo": "MOA & MRAD Precision Calculator",
-        "subtitulo": "Exact trigonometric calculation for angular corrections, turret adjustments, and trajectory simulation.",
-        "panel_entrada": "Input Parameters",
-        "panel_resultados": "Results & Turret Adjustment",
+        "subtitulo": "Exact trigonometric calculation and trajectory simulation.",
+        "panel_entrada": "Parameters",
+        "panel_resultados": "Results & Adjustment",
         "unidad_dist": "Distance unit",
         "unidades_dist_opciones": ["Meters (m)", "Yards (yd)"],
         "distancia": "Target distance",
-        "unidad_tam": "Impact offset or target size unit",
+        "unidad_tam": "Offset unit",
         "unidades_tam_opciones": [
             "Centimeters (cm)",
             "Millimeters (mm)",
             "Inches (in)",
         ],
-        "tamano": "Impact offset or target size",
+        "tamano": "Impact offset or size",
         "torreta": "Turret click value",
         "torreta_opciones": [
             "0.1 MRAD (1 cm at 100 m)",
@@ -86,25 +102,25 @@ TEXTOS = {
             "1/8 MOA (0.125 MOA)",
             "1/2 MOA (0.50 MOA)",
         ],
-        "mrad_label": "MRAD Correction (Milliradians)",
-        "moa_label": "MOA Correction (Minutes of Angle)",
-        "equiv_mrad": "At this distance, 1 MRAD equals",
-        "equiv_moa": "At this distance, 1 MOA equals",
+        "mrad_label": "MRAD Correction",
+        "moa_label": "MOA Correction",
+        "equiv_mrad": "1 MRAD =",
+        "equiv_moa": "1 MOA =",
         "clics_titulo": "Turret Adjustment",
         "clics_texto": "Required correction:",
         "clics_unidad": "clicks",
-        "clics_exacto": "Exact unrounded value:",
-        "grafica_titulo": "Trajectory & Angular Offset Simulation",
-        "eje_x": "Target distance",
-        "eje_y": "Vertical / lateral offset",
-        "linea_mira": "Line of sight (0)",
-        "trayectoria_proyectil": "Projectile displacement",
-        "punto_origen": "Origin (Shooter)",
-        "punto_impacto": "Impact / Target",
+        "clics_exacto": "Exact:",
+        "grafica_titulo": "Trajectory Simulation",
+        "eje_x": "Distance",
+        "eje_y": "Offset",
+        "linea_mira": "Line of sight",
+        "trayectoria_proyectil": "Projectile",
+        "punto_origen": "Origin",
+        "punto_impacto": "Impact",
     },
 }
 
-# --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS DE ENTRADA (20%) ---
+# --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS (20%) ---
 with st.sidebar:
   idioma = st.selectbox("Idioma / Language", ["Español", "English"])
   t = TEXTOS[idioma]
@@ -112,7 +128,6 @@ with st.sidebar:
   st.divider()
   st.header(t["panel_entrada"])
 
-  # Selección de distancia
   idx_dist = st.selectbox(
       t["unidad_dist"],
       range(len(t["unidades_dist_opciones"])),
@@ -122,7 +137,6 @@ with st.sidebar:
       t["distancia"], min_value=1.0, value=100.0, step=10.0
   )
 
-  # Selección de tamaño/desviación
   idx_tam = st.selectbox(
       t["unidad_tam"],
       range(len(t["unidades_tam_opciones"])),
@@ -130,14 +144,13 @@ with st.sidebar:
   )
   tamano = st.number_input(t["tamano"], min_value=0.0, value=10.0, step=0.5)
 
-  # Selección de torreta
   idx_torreta = st.selectbox(
       t["torreta"],
       range(len(t["torreta_opciones"])),
       format_func=lambda x: t["torreta_opciones"][x],
   )
 
-# --- LÓGICA DE CONVERSIÓN Y CÁLCULO ---
+# --- LÓGICA DE CÁLCULO ---
 dist_m = distancia if idx_dist == 0 else distancia * 0.9144
 unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
@@ -169,15 +182,12 @@ elif idx_torreta == 3:
 else:
   clics = moa_exacto / 0.50
 
-# --- PANEL PRINCIPAL (DERECHA) ---
+# --- PANEL PRINCIPAL ---
 st.title(t["titulo"])
 st.caption(t["subtitulo"])
-st.divider()
 
-# --- 1. PRIMERO: GRÁFICA DE SIMULACIÓN ARRIBA ---
-st.subheader(t["grafica_titulo"])
-
-num_puntos = 60
+# --- 1. GRÁFICA ARRIBA (ALTURA COMPACTA PARA EVITAR SCROLL) ---
+num_puntos = 50
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
 
@@ -189,7 +199,7 @@ fig.add_trace(
         y=[0, 0],
         mode="lines",
         name=t["linea_mira"],
-        line=dict(color="gray", width=2, dash="dash"),
+        line=dict(color="#555555", width=2, dash="dash"),
     )
 )
 
@@ -199,9 +209,9 @@ fig.add_trace(
         y=y_vals,
         mode="lines",
         name=t["trayectoria_proyectil"],
-        line=dict(color="#FF4B4B", width=3),
+        line=dict(color="#ffffff", width=2.5),
         fill="tonexty",
-        fillcolor="rgba(255, 75, 75, 0.1)",
+        fillcolor="rgba(255, 255, 255, 0.05)",
     )
 )
 
@@ -212,7 +222,7 @@ fig.add_trace(
         mode="markers+text",
         name=t["punto_impacto"],
         marker=dict(
-            size=[10, 12], color=["#1f77b4", "#FF4B4B"], symbol=["circle", "x"]
+            size=[8, 10], color=["#888888", "#ffffff"], symbol=["circle", "x"]
         ),
         text=[
             t["punto_origen"],
@@ -226,12 +236,21 @@ fig.add_trace(
 margen_y = max(tamano * 1.35, 5.0)
 
 fig.update_layout(
+    paper_bgcolor="#000000",
+    plot_bgcolor="#000000",
+    font=dict(color="#ffffff"),
     xaxis_title=f"{t['eje_x']} ({unidad_dist_corta})",
     yaxis_title=f"{t['eje_y']} ({unidad_tam_corta})",
-    yaxis=dict(range=[-margen_y * 0.25, margen_y]),
-    xaxis=dict(range=[-distancia * 0.03, distancia * 1.08]),
-    height=380,
-    margin=dict(l=20, r=20, t=20, b=20),
+    yaxis=dict(
+        range=[-margen_y * 0.25, margen_y],
+        gridcolor="#1f1f1f",
+        zerolinecolor="#333333",
+    ),
+    xaxis=dict(
+        range=[-distancia * 0.03, distancia * 1.08], gridcolor="#1f1f1f"
+    ),
+    height=260,  # Altura reducida para que los resultados quepan sin hacer scroll
+    margin=dict(l=10, r=10, t=10, b=10),
     legend=dict(
         orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1
     ),
@@ -240,44 +259,22 @@ fig.update_layout(
 
 st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-st.divider()
-
-# --- 2. SEGUNDO: RESULTADOS ABAJO EN BOTONES / TARJETAS INDIVIDUALES ---
-st.subheader(t["panel_resultados"])
-
+# --- 2. RESULTADOS DEBAJO DE LA GRÁFICA (SIN BOTONES) ---
 r_col1, r_col2, r_col3 = st.columns(3)
 
 with r_col1:
   with st.container(border=True):
     st.metric(label=t["mrad_label"], value=f"{mrad_exacto:.3f} MRAD")
     st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
-    st.button(
-        "Copiar MRAD",
-        key="btn_mrad",
-        use_container_width=True,
-        on_click=lambda: None,
-    )
 
 with r_col2:
   with st.container(border=True):
     st.metric(label=t["moa_label"], value=f"{moa_exacto:.3f} MOA")
     st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
-    st.button(
-        "Copiar MOA",
-        key="btn_moa",
-        use_container_width=True,
-        on_click=lambda: None,
-    )
 
 with r_col3:
   with st.container(border=True):
     st.metric(
         label=t["clics_titulo"], value=f"{round(clics)} {t['clics_unidad']}"
     )
-    st.caption(f"{t['clics_exacto']} {clics:.2f} {t['clics_unidad']}")
-    st.button(
-        "Aplicar Clics",
-        key="btn_clics",
-        use_container_width=True,
-        on_click=lambda: None,
-    )
+    st.caption(f"{t['clics_exacto']} {clics:.2f}")
