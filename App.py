@@ -17,7 +17,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- CSS PARA OCULTAR BARRA, ESTILOS Y SUBIR EL CONTENIDO 10% ---
+# --- CSS PARA ESTILOS, BOTONES BLANCOS Y TEMA MONOCROMÁTICO ---
 st.markdown(
     """
     <style>
@@ -47,6 +47,17 @@ st.markdown(
             border-radius: 8px;
         }
         h1, h2, h3, h4, h5, h6, p, span, label {
+            color: #ffffff !important;
+        }
+        /* Botones de más y menos en number_input de color blanco */
+        [data-testid="stNumberInput"] button {
+            color: #ffffff !important;
+            background-color: #1a1a1a !important;
+            border: 1px solid #333333 !important;
+        }
+        [data-testid="stNumberInput"] button:hover {
+            border-color: #ffffff !important;
+            background-color: #262626 !important;
             color: #ffffff !important;
         }
     </style>
@@ -87,11 +98,11 @@ TEXTOS = {
         "clics_texto": "Corrección requerida:",
         "clics_unidad": "clics",
         "clics_exacto": "Exacto:",
-        "grafica_titulo": "Simulación de Trayectoria",
+        "grafica_titulo": "Simulación Profesional de Trayectoria",
         "eje_x": "Distancia",
         "eje_y": "Desviación",
         "linea_mira": "Línea de mira",
-        "trayectoria_proyectil": "Proyectil",
+        "trayectoria_proyectil": "Trayectoria del proyectil",
         "punto_origen": "Origen",
         "punto_impacto": "Impacto",
     },
@@ -126,11 +137,11 @@ TEXTOS = {
         "clics_texto": "Required correction:",
         "clics_unidad": "clicks",
         "clics_exacto": "Exact:",
-        "grafica_titulo": "Trajectory Simulation",
+        "grafica_titulo": "Professional Trajectory Simulation",
         "eje_x": "Distance",
         "eje_y": "Offset",
         "linea_mira": "Line of sight",
-        "trayectoria_proyectil": "Projectile",
+        "trayectoria_proyectil": "Projectile trajectory",
         "punto_origen": "Origin",
         "punto_impacto": "Impact",
     },
@@ -202,35 +213,38 @@ else:
 st.title(t["titulo"])
 st.caption(t["subtitulo"])
 
-# --- 1. GRÁFICA ARRIBA (ALTURA COMPACTA PARA EVITAR SCROLL) ---
-num_puntos = 50
+# --- 1. GRÁFICA PROFESIONAL ARRIBA ---
+num_puntos = 80
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
 
 fig = go.Figure()
 
+# Línea de mira base (referencia)
 fig.add_trace(
     go.Scatter(
         x=[0, distancia],
         y=[0, 0],
         mode="lines",
         name=t["linea_mira"],
-        line=dict(color="#555555", width=2, dash="dash"),
+        line=dict(color="#444444", width=1.5, dash="dot"),
     )
 )
 
+# Trayectoria suavizada con estilo profesional (spline)
 fig.add_trace(
     go.Scatter(
         x=x_vals,
         y=y_vals,
         mode="lines",
         name=t["trayectoria_proyectil"],
-        line=dict(color="#ffffff", width=2.5),
+        line=dict(color="#ffffff", width=3, shape="spline"),
         fill="tonexty",
-        fillcolor="rgba(255, 255, 255, 0.05)",
+        fillcolor="rgba(255, 255, 255, 0.03)",
     )
 )
 
+# Puntos de origen e impacto con diseño estilizado
 fig.add_trace(
     go.Scatter(
         x=[0, distancia],
@@ -238,39 +252,56 @@ fig.add_trace(
         mode="markers+text",
         name=t["punto_impacto"],
         marker=dict(
-            size=[8, 10], color=["#888888", "#ffffff"], symbol=["circle", "x"]
+            size=[9, 12],
+            color=["#666666", "#ffffff"],
+            symbol=["circle", "x-thin"],
+            line=dict(width=2, color="#000000"),
         ),
         text=[
             t["punto_origen"],
             f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)",
         ],
         textposition=["top right", "top left"],
+        textfont=dict(size=11, color="#cccccc"),
         showlegend=False,
     )
 )
 
-margen_y = max(tamano * 1.35, 5.0)
+margen_y = max(tamano * 1.4, 5.0)
 
 fig.update_layout(
     paper_bgcolor="#000000",
     plot_bgcolor="#000000",
-    font=dict(color="#ffffff"),
-    xaxis_title=f"{t['eje_x']} ({unidad_dist_corta})",
-    yaxis_title=f"{t['eje_y']} ({unidad_tam_corta})",
+    font=dict(color="#aaaaaa", family="sans-serif", size=11),
+    xaxis_title=dict(text=f"{t['eje_x']} ({unidad_dist_corta})", font=dict(size=12, color="#ffffff")),
+    yaxis_title=dict(text=f"{t['eje_y']} ({unidad_tam_corta})", font=dict(size=12, color="#ffffff")),
     yaxis=dict(
-        range=[-margen_y * 0.25, margen_y],
-        gridcolor="#1f1f1f",
+        range=[-margen_y * 0.2, margen_y],
+        gridcolor="#161616",
         zerolinecolor="#333333",
+        showspikes=True,
+        spikecolor="#333333",
+        spikethickness=1,
     ),
     xaxis=dict(
-        range=[-distancia * 0.03, distancia * 1.08], gridcolor="#1f1f1f"
+        range=[-distancia * 0.02, distancia * 1.06],
+        gridcolor="#161616",
+        showspikes=True,
+        spikecolor="#333333",
+        spikethickness=1,
     ),
-    height=260,
+    height=270,
     margin=dict(l=10, r=10, t=10, b=10),
     legend=dict(
-        orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1
+        orientation="h",
+        yanchor="bottom",
+        y=1.02,
+        xanchor="right",
+        x=1,
+        font=dict(size=10, color="#aaaaaa"),
     ),
     hovermode="x unified",
+    hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12)),
 )
 
 st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
