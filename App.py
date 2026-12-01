@@ -1,17 +1,19 @@
 import streamlit as st
 import math
+import plotly.graph_objects as go
 
 # --- CONFIGURACIÓN DE PÁGINA ---
 st.set_page_config(
     page_title="Calculadora Balística / Ballistic Calculator",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
 # --- DICCIONARIO DE TRADUCCIONES ---
 TEXTOS = {
     "Español": {
         "titulo": "Calculadora de Precisión MOA y MRAD",
-        "subtitulo": "Cálculo trigonométrico exacto de correcciones angulares y ajuste de torretas.",
+        "subtitulo": "Cálculo trigonométrico exacto de correcciones angulares, ajuste de torretas y simulación de trayectoria.",
         "idioma_label": "Idioma / Language",
         "panel_entrada": "Parámetros de Entrada",
         "panel_resultados": "Resultados y Ajuste",
@@ -36,11 +38,18 @@ TEXTOS = {
         "clics_titulo": "Ajuste de Torreta",
         "clics_texto": "Corrección requerida:",
         "clics_unidad": "clics",
-        "clics_exacto": "Valor exacto sin redondeo:"
+        "clics_exacto": "Valor exacto sin redondeo:",
+        "grafica_titulo": "Simulación de Trayectoria y Desviación Angular",
+        "eje_x": "Distancia al objetivo",
+        "eje_y": "Desviación vertical / lateral",
+        "linea_mira": "Línea de mira (0)",
+        "trayectoria_proyectil": "Desplazamiento del proyectil",
+        "punto_origen": "Origen (Tirador)",
+        "punto_impacto": "Impacto / Objetivo"
     },
     "English": {
         "titulo": "MOA & MRAD Precision Calculator",
-        "subtitulo": "Exact trigonometric calculation for angular corrections and turret adjustments.",
+        "subtitulo": "Exact trigonometric calculation for angular corrections, turret adjustments, and trajectory simulation.",
         "idioma_label": "Language / Idioma",
         "panel_entrada": "Input Parameters",
         "panel_resultados": "Results & Turret Adjustment",
@@ -65,75 +74,73 @@ TEXTOS = {
         "clics_titulo": "Turret Adjustment",
         "clics_texto": "Required correction:",
         "clics_unidad": "clicks",
-        "clics_exacto": "Exact unrounded value:"
+        "clics_exacto": "Exact unrounded value:",
+        "grafica_titulo": "Trajectory & Angular Offset Simulation",
+        "eje_x": "Target distance",
+        "eje_y": "Vertical / lateral offset",
+        "linea_mira": "Line of sight (0)",
+        "trayectoria_proyectil": "Projectile displacement",
+        "punto_origen": "Origin (Shooter)",
+        "punto_impacto": "Impact / Target"
     }
 }
 
-# --- SELECTOR DE IDIOMA EN LA BARRA SUPERIOR ---
-col_titulo, col_idioma = st.columns([4, 1])
+# --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS DE ENTRADA ---
+with st.sidebar:
+    idioma = st.selectbox("Idioma / Language", ["Español", "English"])
+    t = TEXTOS[idioma]
+    
+    st.divider()
+    st.header(t["panel_entrada"])
+    
+    # Selección de distancia
+    idx_dist = st.selectbox(
+        t["unidad_dist"],
+        range(len(t["unidades_dist_opciones"])),
+        format_func=lambda x: t["unidades_dist_opciones"][x]
+    )
+    distancia = st.number_input(
+        t["distancia"],
+        min_value=1.0,
+        value=100.0,
+        step=10.0
+    )
 
-with col_idioma:
-    idioma = st.selectbox("Idioma / Language", ["Español", "English"], label_visibility="collapsed")
+    # Selección de tamaño/desviación
+    idx_tam = st.selectbox(
+        t["unidad_tam"],
+        range(len(t["unidades_tam_opciones"])),
+        format_func=lambda x: t["unidades_tam_opciones"][x]
+    )
+    tamano = st.number_input(
+        t["tamano"],
+        min_value=0.0,
+        value=10.0,
+        step=0.5
+    )
 
-t = TEXTOS[idioma]
-
-with col_titulo:
-    st.title(t["titulo"])
-    st.caption(t["subtitulo"])
-
-st.divider()
-
-# --- ESTRUCTURA PRINCIPAL: IZQUIERDA (ENTRADA) | DERECHA (RESULTADOS) ---
-col_izq, col_der = st.columns([1, 1.2], gap="large")
-
-with col_izq:
-    with st.container(border=True):
-        st.subheader(t["panel_entrada"])
-        
-        # Selección de distancia
-        idx_dist = st.selectbox(
-            t["unidad_dist"],
-            range(len(t["unidades_dist_opciones"])),
-            format_func=lambda x: t["unidades_dist_opciones"][x]
-        )
-        distancia = st.number_input(
-            t["distancia"],
-            min_value=1.0,
-            value=100.0,
-            step=10.0
-        )
-
-        # Selección de tamaño/desviación
-        idx_tam = st.selectbox(
-            t["unidad_tam"],
-            range(len(t["unidades_tam_opciones"])),
-            format_func=lambda x: t["unidades_tam_opciones"][x]
-        )
-        tamano = st.number_input(
-            t["tamano"],
-            min_value=0.0,
-            value=10.0,
-            step=0.5
-        )
-
-        # Selección de torreta
-        idx_torreta = st.selectbox(
-            t["torreta"],
-            range(len(t["torreta_opciones"])),
-            format_func=lambda x: t["torreta_opciones"][x]
-        )
+    # Selección de torreta
+    idx_torreta = st.selectbox(
+        t["torreta"],
+        range(len(t["torreta_opciones"])),
+        format_func=lambda x: t["torreta_opciones"][x]
+    )
 
 # --- LÓGICA DE CONVERSIÓN Y CÁLCULO ---
 # 0: Metros, 1: Yardas
 dist_m = distancia if idx_dist == 0 else distancia * 0.9144
+unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
 # 0: cm, 1: mm, 2: in
 if idx_tam == 0:
     tam_m = tamano / 100.0
+    unidad_tam_corta = "cm"
 elif idx_tam == 1:
     tam_m = tamano / 1000.0
+    unidad_tam_corta = "mm"
 else:
     tam_m = tamano * 0.0254
+    unidad_tam_corta = "in"
 
 # Ángulo real en radianes
 angulo_rad = math.atan(tam_m / dist_m)
@@ -158,31 +165,92 @@ elif idx_torreta == 3:    # 1/8 MOA
 else:                     # 1/2 MOA
     clics = moa_exacto / 0.50
 
-# --- PANEL DERECHO: RESULTADOS ---
-with col_der:
-    with st.container(border=True):
-        st.subheader(t["panel_resultados"])
-        
-        m_col1, m_col2 = st.columns(2)
-        
-        with m_col1:
-            st.metric(
-                label=t["mrad_label"],
-                value=f"{mrad_exacto:.3f} MRAD"
-            )
-            st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
-            
-        with m_col2:
-            st.metric(
-                label=t["moa_label"],
-                value=f"{moa_exacto:.3f} MOA"
-            )
-            st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
+# --- PANEL PRINCIPAL (DERECHA): TÍTULO, RESULTADOS Y GRÁFICA ---
+st.title(t["titulo"])
+st.caption(t["subtitulo"])
+st.divider()
 
-        st.divider()
-        
-        st.markdown(f"**{t['clics_titulo']}**")
-        st.info(
-            f"{t['clics_texto']} **{round(clics)} {t['clics_unidad']}**  \n"
-            f"{t['clics_exacto']} {clics:.2f} {t['clics_unidad']}"
+with st.container(border=True):
+    st.subheader(t["panel_resultados"])
+    
+    m_col1, m_col2, m_col3 = st.columns(3)
+    
+    with m_col1:
+        st.metric(
+            label=t["mrad_label"],
+            value=f"{mrad_exacto:.3f} MRAD"
         )
+        st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
+        
+    with m_col2:
+        st.metric(
+            label=t["moa_label"],
+            value=f"{moa_exacto:.3f} MOA"
+        )
+        st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
+        
+    with m_col3:
+        st.metric(
+            label=t["clics_titulo"],
+            value=f"{round(clics)} {t['clics_unidad']}"
+        )
+        st.caption(f"{t['clics_exacto']} {clics:.2f} {t['clics_unidad']}")
+
+# --- GRÁFICA DE SIMULACIÓN DEL PROYECTIL ---
+st.subheader(t["grafica_titulo"])
+
+# Generación de puntos para la curva de trayectoria
+num_puntos = 60
+x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
+# Simulación parabólica suave para ilustrar el desplazamiento progresivo hasta el punto de desviación
+y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
+
+fig = go.Figure()
+
+# 1. Línea de referencia (Línea de mira / Eje 0)
+fig.add_trace(go.Scatter(
+    x=[0, distancia],
+    y=[0, 0],
+    mode="lines",
+    name=t["linea_mira"],
+    line=dict(color="gray", width=2, dash="dash")
+))
+
+# 2. Trayectoria / Desplazamiento del proyectil
+fig.add_trace(go.Scatter(
+    x=x_vals,
+    y=y_vals,
+    mode="lines",
+    name=t["trayectoria_proyectil"],
+    line=dict(color="#FF4B4B", width=3),
+    fill="tonexty",
+    fillcolor="rgba(255, 75, 75, 0.1)"
+))
+
+# 3. Marcadores de Origen e Impacto
+fig.add_trace(go.Scatter(
+    x=[0, distancia],
+    y=[0, tamano],
+    mode="markers+text",
+    name=t["punto_impacto"],
+    marker=dict(size=[10, 12], color=["#1f77b4", "#FF4B4B"], symbol=["circle", "x"]),
+    text=[t["punto_origen"], f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)"],
+    textposition=["top right", "top left"],
+    showlegend=False
+))
+
+# Ajuste visual del eje Y para que se aprecie bien incluso cuando la desviación es 0
+margen_y = max(tamano * 1.35, 5.0)
+
+fig.update_layout(
+    xaxis_title=f"{t['eje_x']} ({unidad_dist_corta})",
+    yaxis_title=f"{t['eje_y']} ({unidad_tam_corta})",
+    yaxis=dict(range=[-margen_y * 0.25, margen_y]),
+    xaxis=dict(range=[-distancia * 0.03, distancia * 1.08]),
+    height=420,
+    margin=dict(l=20, r=20, t=30, b=20),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    hovermode="x unified"
+)
+
+st.plotly_chart(fig, use_container_width=True)
