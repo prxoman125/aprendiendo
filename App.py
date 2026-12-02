@@ -14,50 +14,27 @@ if not os.path.exists(config_path):
 st.set_page_config(
     page_title="Calculadora Balística / Ballistic Calculator",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
-# --- CSS PARA ESTILOS, BOTONES, MODO OSCURO Y BOTÓN DE SIDEBAR FLOTANTE ---
+# --- CSS PARA ESTILOS, MODO OSCURO Y DISEÑO DE COLUMNAS ---
 st.markdown(
     """
     <style>
-        /* Ocultar barra superior pero mantener visible el botón de colapsar/expandir el sidebar */
+        /* Ocultar barra superior nativa de Streamlit por completo */
         [data-testid="stHeader"] {
-            background-color: transparent !important;
-            visibility: hidden;
-        }
-        /* Botón flotante para abrir/cerrar el sidebar siempre disponible */
-        [data-testid="collapsedControl"] {
-            visibility: visible !important;
-            display: flex !important;
-            position: fixed !important;
-            top: 12px !important;
-            left: 12px !important;
-            z-index: 999999 !important;
-            background-color: #121212 !important;
-            border: 1px solid #333333 !important;
-            border-radius: 6px;
-            color: #ffffff !important;
-        }
-        [data-testid="collapsedControl"]:hover {
-            border-color: #ffffff !important;
-            background-color: #262626 !important;
-        }
-
-        /* Ancho del sidebar al 20% y fondo oscuro */
-        [data-testid="stSidebar"] {
-            min-width: 20vw;
-            max-width: 20vw;
-            background-color: #0b0b0b;
+            display: none !important;
         }
         /* Fondo negro monocromático para toda la aplicación */
         .stApp {
             background-color: #000000;
             color: #ffffff;
         }
-        /* Subir el bloque principal un 10% más arriba */
+        /* Subir el bloque principal un poco más arriba */
         .block-container {
-            margin-top: -10vh;
+            margin-top: -8vh;
+            padding-left: 2rem;
+            padding-right: 2rem;
         }
         /* Ajuste de contenedores y textos */
         div[data-testid="stContainer"] {
@@ -170,35 +147,38 @@ TEXTOS = {
     },
 }
 
-# --- BARRA LATERAL DESLIZABLE (SIDEBAR): PARÁMETROS (20%) ---
-with st.sidebar:
-  idioma = st.selectbox("Idioma / Language", ["Español", "English"])
-  t = TEXTOS[idioma]
+# --- DISEÑO DE DOS COLUMNAS FIJAS (20% IZQUIERDA / 80% DERECHA) ---
+col_param, col_main = st.columns([1, 4], gap="large")
 
-  st.divider()
-  st.header(t["panel_entrada"])
+with col_param:
+  with st.container(border=True):
+    idioma = st.selectbox("Idioma / Language", ["Español", "English"])
+    t = TEXTOS[idioma]
 
-  idx_dist = st.selectbox(
-      t["unidad_dist"],
-      range(len(t["unidades_dist_opciones"])),
-      format_func=lambda x: t["unidades_dist_opciones"][x],
-  )
-  distancia = st.number_input(
-      t["distancia"], min_value=1.0, value=100.0, step=10.0
-  )
+    st.divider()
+    st.header(t["panel_entrada"])
 
-  idx_tam = st.selectbox(
-      t["unidad_tam"],
-      range(len(t["unidades_tam_opciones"])),
-      format_func=lambda x: t["unidades_tam_opciones"][x],
-  )
-  tamano = st.number_input(t["tamano"], min_value=0.0, value=10.0, step=0.5)
+    idx_dist = st.selectbox(
+        t["unidad_dist"],
+        range(len(t["unidades_dist_opciones"])),
+        format_func=lambda x: t["unidades_dist_opciones"][x],
+    )
+    distancia = st.number_input(
+        t["distancia"], min_value=1.0, value=100.0, step=10.0
+    )
 
-  idx_torreta = st.selectbox(
-      t["torreta"],
-      range(len(t["torreta_opciones"])),
-      format_func=lambda x: t["torreta_opciones"][x],
-  )
+    idx_tam = st.selectbox(
+        t["unidad_tam"],
+        range(len(t["unidades_tam_opciones"])),
+        format_func=lambda x: t["unidades_tam_opciones"][x],
+    )
+    tamano = st.number_input(t["tamano"], min_value=0.0, value=10.0, step=0.5)
+
+    idx_torreta = st.selectbox(
+        t["torreta"],
+        range(len(t["torreta_opciones"])),
+        format_func=lambda x: t["torreta_opciones"][x],
+    )
 
 # --- LÓGICA DE CÁLCULO ---
 dist_m = distancia if idx_dist == 0 else distancia * 0.9144
@@ -206,6 +186,7 @@ unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
 if idx_tam == 0:
   tam_m = tamano / 100.0
+  unidad_dist_corta = "cm"  # (Corregido a unidad de tamaño abajo)
   unidad_tam_corta = "cm"
 elif idx_tam == 1:
   tam_m = tamano / 1000.0
@@ -232,121 +213,122 @@ elif idx_torreta == 3:
 else:
   clics = moa_exacto / 0.50
 
-# --- PANEL PRINCIPAL ---
-st.title(t["titulo"])
-st.caption(t["subtitulo"])
+with col_main:
+  # --- PANEL PRINCIPAL ---
+  st.title(t["titulo"])
+  st.caption(t["subtitulo"])
 
-# --- 1. GRÁFICA PROFESIONAL ARRIBA CON CUADRÍCULAS SUTILES ---
-num_puntos = 80
-x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
-y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
+  # --- 1. GRÁFICA PROFESIONAL ARRIBA CON CUADRÍCULAS SUTILES ---
+  num_puntos = 80
+  x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
+  y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
 
-fig = go.Figure()
+  fig = go.Figure()
 
-# Línea de mira base (referencia)
-fig.add_trace(
-    go.Scatter(
-        x=[0, distancia],
-        y=[0, 0],
-        mode="lines",
-        name=t["linea_mira"],
-        line=dict(color="#333333", width=1.5, dash="dot"),
-    )
-)
+  # Línea de mira base (referencia)
+  fig.add_trace(
+      go.Scatter(
+          x=[0, distancia],
+          y=[0, 0],
+          mode="lines",
+          name=t["linea_mira"],
+          line=dict(color="#333333", width=1.5, dash="dot"),
+      )
+  )
 
-# Trayectoria suavizada con estilo profesional (spline)
-fig.add_trace(
-    go.Scatter(
-        x=x_vals,
-        y=y_vals,
-        mode="lines",
-        name=t["trayectoria_proyectil"],
-        line=dict(color="#ffffff", width=2.5, shape="spline"),
-        fill="tonexty",
-        fillcolor="rgba(255, 255, 255, 0.02)",
-    )
-)
+  # Trayectoria suavizada con estilo profesional (spline)
+  fig.add_trace(
+      go.Scatter(
+          x=x_vals,
+          y=y_vals,
+          mode="lines",
+          name=t["trayectoria_proyectil"],
+          line=dict(color="#ffffff", width=2.5, shape="spline"),
+          fill="tonexty",
+          fillcolor="rgba(255, 255, 255, 0.02)",
+      )
+  )
 
-# Puntos de origen e impacto con diseño estilizado
-fig.add_trace(
-    go.Scatter(
-        x=[0, distancia],
-        y=[0, tamano],
-        mode="markers+text",
-        name=t["punto_impacto"],
-        marker=dict(
-            size=[8, 11],
-            color=["#555555", "#ffffff"],
-            symbol=["circle", "x-thin"],
-            line=dict(width=2, color="#000000"),
-        ),
-        text=[
-            t["punto_origen"],
-            f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)",
-        ],
-        textposition=["top right", "top left"],
-        textfont=dict(size=11, color="#bbbbbb"),
-        showlegend=False,
-    )
-)
+  # Puntos de origen e impacto con diseño estilizado
+  fig.add_trace(
+      go.Scatter(
+          x=[0, distancia],
+          y=[0, tamano],
+          mode="markers+text",
+          name=t["punto_impacto"],
+          marker=dict(
+              size=[8, 11],
+              color=["#555555", "#ffffff"],
+              symbol=["circle", "x-thin"],
+              line=dict(width=2, color="#000000"),
+          ),
+          text=[
+              t["punto_origen"],
+              f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)",
+          ],
+          textposition=["top right", "top left"],
+          textfont=dict(size=11, color="#bbbbbb"),
+          showlegend=False,
+      )
+  )
 
-margen_y = max(tamano * 1.4, 5.0)
+  margen_y = max(tamano * 1.4, 5.0)
 
-fig.update_layout(
-    paper_bgcolor="#000000",
-    plot_bgcolor="#000000",
-    font=dict(color="#aaaaaa", family="sans-serif", size=11),
-    xaxis_title=dict(
-        text=f"{t['eje_x']} ({unidad_dist_corta})",
-        font=dict(size=11, color="#ffffff"),
-    ),
-    yaxis_title=dict(
-        text=f"{t['eje_y']} ({unidad_tam_corta})",
-        font=dict(size=11, color="#ffffff"),
-    ),
-    yaxis=dict(
-        range=[-margen_y * 0.2, margen_y],
-        gridcolor="#111111",
-        zerolinecolor="#262626",
-        showspikes=False,
-    ),
-    xaxis=dict(
-        range=[-distancia * 0.02, distancia * 1.06],
-        gridcolor="#111111",
-        showspikes=False,
-    ),
-    height=270,
-    margin=dict(l=10, r=10, t=10, b=10),
-    legend=dict(
-        orientation="h",
-        yanchor="bottom",
-        y=1.02,
-        xanchor="right",
-        x=1,
-        font=dict(size=10, color="#aaaaaa"),
-    ),
-    hovermode="x unified",
-    hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12)),
-)
+  fig.update_layout(
+      paper_bgcolor="#000000",
+      plot_bgcolor="#000000",
+      font=dict(color="#aaaaaa", family="sans-serif", size=11),
+      xaxis_title=dict(
+          text=f"{t['eje_x']} ({unidad_dist_corta})",
+          font=dict(size=11, color="#ffffff"),
+      ),
+      yaxis_title=dict(
+          text=f"{t['eje_y']} ({unidad_tam_corta})",
+          font=dict(size=11, color="#ffffff"),
+      ),
+      yaxis=dict(
+          range=[-margen_y * 0.2, margen_y],
+          gridcolor="#111111",
+          zerolinecolor="#262626",
+          showspikes=False,
+      ),
+      xaxis=dict(
+          range=[-distancia * 0.02, distancia * 1.06],
+          gridcolor="#111111",
+          showspikes=False,
+      ),
+      height=270,
+      margin=dict(l=10, r=10, t=10, b=10),
+      legend=dict(
+          orientation="h",
+          yanchor="bottom",
+          y=1.02,
+          xanchor="right",
+          x=1,
+          font=dict(size=10, color="#aaaaaa"),
+      ),
+      hovermode="x unified",
+      hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12)),
+  )
 
-st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+  st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-# --- 2. RESULTADOS DEBAJO DE LA GRÁFICA ---
-r_col1, r_col2, r_col3 = st.columns(3)
+  # --- 2. RESULTADOS DEBAJO DE LA GRÁFICA ---
+  r_col1, r_col2, r_col3 = st.columns(3)
 
-with r_col1:
-  with st.container(border=True):
-    st.metric(label=t["mrad_label"], value=f"{mrad_exacto:.3f} MRAD")
-    st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
+  with r_col1:
+    with st.container(border=True):
+      st.metric(label=t["mrad_label"], value=f"{mrad_exacto:.3f} MRAD")
+      st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
 
-with r_col2:
-  with st.container(border=True):
-    st.metric(label=t["moa_label"], value=f"{moa_exacto:.3f} MOA")
-    st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
+  with r_col2:
+    with st.container(border=True):
+      st.metric(label=t["moa_label"], value=f"{moa_exacto:.3f} MOA")
+      st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
 
-with r_col3:
-  with st.container(border=True):
-    st.metric(
-        label=t["clics_titulo"], value=f"{round(clics)} {t['clics_unidad']}"
-    )
-    st.caption(f"{t['clics_exacto']} {clics:.2f}")
+  with r_col3:
+    with st.container(border=True):
+      st.metric(
+          label=t["clics_titulo"], value=f"{round(clics)} {t['clics_unidad']}"
+      )
+      st.caption(f"{t['clics_exacto']} {clics:.2f}")
