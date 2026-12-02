@@ -17,14 +17,33 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- CSS PARA ESTILOS, BOTONES BLANCOS Y TEMA MONOCROMÁTICO ---
+# --- CSS PARA ESTILOS, BOTONES, MODO OSCURO Y BOTÓN DE SIDEBAR FLOTANTE ---
 st.markdown(
     """
     <style>
-        /* Ocultar la barra superior nativa de Streamlit */
+        /* Ocultar barra superior pero mantener visible el botón de colapsar/expandir el sidebar */
         [data-testid="stHeader"] {
-            display: none;
+            background-color: transparent !important;
+            visibility: hidden;
         }
+        /* Botón flotante para abrir/cerrar el sidebar siempre disponible */
+        [data-testid="collapsedControl"] {
+            visibility: visible !important;
+            display: flex !important;
+            position: fixed !important;
+            top: 12px !important;
+            left: 12px !important;
+            z-index: 999999 !important;
+            background-color: #121212 !important;
+            border: 1px solid #333333 !important;
+            border-radius: 6px;
+            color: #ffffff !important;
+        }
+        [data-testid="collapsedControl"]:hover {
+            border-color: #ffffff !important;
+            background-color: #262626 !important;
+        }
+
         /* Ancho del sidebar al 20% y fondo oscuro */
         [data-testid="stSidebar"] {
             min-width: 20vw;
@@ -49,16 +68,20 @@ st.markdown(
         h1, h2, h3, h4, h5, h6, p, span, label {
             color: #ffffff !important;
         }
-        /* Botones de más y menos en number_input de color blanco */
+        /* Botones de más y menos: tono base oscuro y brillo blanco al interactuar */
         [data-testid="stNumberInput"] button {
-            color: #ffffff !important;
-            background-color: #1a1a1a !important;
-            border: 1px solid #333333 !important;
+            color: #888888 !important;
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
+            transition: all 0.2s ease;
         }
-        [data-testid="stNumberInput"] button:hover {
-            border-color: #ffffff !important;
-            background-color: #262626 !important;
+        [data-testid="stNumberInput"] button:hover, 
+        [data-testid="stNumberInput"] button:active,
+        [data-testid="stNumberInput"] button:focus {
             color: #ffffff !important;
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            border-color: #ffffff !important;
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.5) !important;
         }
     </style>
     """,
@@ -213,7 +236,7 @@ else:
 st.title(t["titulo"])
 st.caption(t["subtitulo"])
 
-# --- 1. GRÁFICA PROFESIONAL ARRIBA ---
+# --- 1. GRÁFICA PROFESIONAL ARRIBA CON CUADRÍCULAS SUTILES ---
 num_puntos = 80
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
@@ -227,7 +250,7 @@ fig.add_trace(
         y=[0, 0],
         mode="lines",
         name=t["linea_mira"],
-        line=dict(color="#444444", width=1.5, dash="dot"),
+        line=dict(color="#333333", width=1.5, dash="dot"),
     )
 )
 
@@ -238,9 +261,9 @@ fig.add_trace(
         y=y_vals,
         mode="lines",
         name=t["trayectoria_proyectil"],
-        line=dict(color="#ffffff", width=3, shape="spline"),
+        line=dict(color="#ffffff", width=2.5, shape="spline"),
         fill="tonexty",
-        fillcolor="rgba(255, 255, 255, 0.03)",
+        fillcolor="rgba(255, 255, 255, 0.02)",
     )
 )
 
@@ -252,8 +275,8 @@ fig.add_trace(
         mode="markers+text",
         name=t["punto_impacto"],
         marker=dict(
-            size=[9, 12],
-            color=["#666666", "#ffffff"],
+            size=[8, 11],
+            color=["#555555", "#ffffff"],
             symbol=["circle", "x-thin"],
             line=dict(width=2, color="#000000"),
         ),
@@ -262,7 +285,7 @@ fig.add_trace(
             f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)",
         ],
         textposition=["top right", "top left"],
-        textfont=dict(size=11, color="#cccccc"),
+        textfont=dict(size=11, color="#bbbbbb"),
         showlegend=False,
     )
 )
@@ -273,22 +296,24 @@ fig.update_layout(
     paper_bgcolor="#000000",
     plot_bgcolor="#000000",
     font=dict(color="#aaaaaa", family="sans-serif", size=11),
-    xaxis_title=dict(text=f"{t['eje_x']} ({unidad_dist_corta})", font=dict(size=12, color="#ffffff")),
-    yaxis_title=dict(text=f"{t['eje_y']} ({unidad_tam_corta})", font=dict(size=12, color="#ffffff")),
+    xaxis_title=dict(
+        text=f"{t['eje_x']} ({unidad_dist_corta})",
+        font=dict(size=11, color="#ffffff"),
+    ),
+    yaxis_title=dict(
+        text=f"{t['eje_y']} ({unidad_tam_corta})",
+        font=dict(size=11, color="#ffffff"),
+    ),
     yaxis=dict(
         range=[-margen_y * 0.2, margen_y],
-        gridcolor="#161616",
-        zerolinecolor="#333333",
-        showspikes=True,
-        spikecolor="#333333",
-        spikethickness=1,
+        gridcolor="#111111",
+        zerolinecolor="#262626",
+        showspikes=False,
     ),
     xaxis=dict(
         range=[-distancia * 0.02, distancia * 1.06],
-        gridcolor="#161616",
-        showspikes=True,
-        spikecolor="#333333",
-        spikethickness=1,
+        gridcolor="#111111",
+        showspikes=False,
     ),
     height=270,
     margin=dict(l=10, r=10, t=10, b=10),
