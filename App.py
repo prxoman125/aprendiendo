@@ -121,7 +121,7 @@ TEXTOS = {
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
         "volver_principal": "Volver a parámetros",
         "sim_titulo": "Simulación de Trayectoria",
-        "sim_subtitulo": "Usa el botón Play de la gráfica para una animación fluida sin parpadeos desde el navegador.",
+        "sim_subtitulo": "Usa los botones inferiores para reproducir o pausar la animación en el navegador.",
         "play_label": "Reproducir",
         "pausa_label": "Pausar",
         "tiempo_vuelo_label": "Tiempo estimado de vuelo",
@@ -180,7 +180,7 @@ TEXTOS = {
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
         "volver_principal": "Back to parameters",
         "sim_titulo": "Trajectory Simulation",
-        "sim_subtitulo": "Use the chart's Play button for smooth, flicker-free browser animation.",
+        "sim_subtitulo": "Use the buttons below to play or pause the animation in your browser.",
         "play_label": "Play",
         "pausa_label": "Pause",
         "tiempo_vuelo_label": "Estimated flight time",
@@ -352,7 +352,7 @@ tiempo_vuelo_s = dist_m / velocidad_ref
 desv_total_unidad = tamano + altura_mira
 
 # --- CÁLCULO DE SERIES ---
-num_puntos = 240
+num_puntos = 180
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_rel_vals = []
 y_proyectil_vals = []
@@ -479,39 +479,58 @@ def construir_grafica_principal():
     return aplicar_estilo_ejes(fig, altura=290)
 
 
-def construir_grafica_simulacion_fluida():
-    # Animación nativa en Plotly con 120 frames ejecutados en el navegador sin rerender de Streamlit
-    total_frames = 120
+@st.cache_data(show_spinner=False)
+def construir_grafica_simulacion_fluida(
+    distancia_val,
+    dist_m_val,
+    tamano_val,
+    altura_mira_val,
+    unidad_dist_corta_val,
+    unidad_tam_corta_val,
+    eje_x_lbl,
+    eje_y_lbl,
+    linea_mira_lbl,
+    trayectoria_lbl,
+    proyectil_lbl,
+    play_lbl,
+    pausa_lbl,
+    x_list,
+    y_proy_list,
+    min_y_val,
+    max_y_val
+):
+    total_frames = 75
+    n_pts = len(x_list)
 
     trace_mira = go.Scatter(
-        x=[0, distancia],
+        x=[0, distancia_val],
         y=[0, 0],
         mode="lines",
-        name=t["linea_mira"],
+        name=linea_mira_lbl,
         line=dict(color="#444444", width=1.2, dash="dot")
     )
 
     trace_guia = go.Scatter(
-        x=x_vals,
-        y=y_proyectil_vals,
+        x=x_list,
+        y=y_proy_list,
         mode="lines",
-        name=t["trayectoria_proyectil"],
+        name=trayectoria_lbl,
         line=dict(color="rgba(56, 189, 248, 0.25)", width=1.8, shape="spline")
     )
 
     trace_rastro = go.Scatter(
-        x=[x_vals[0]],
-        y=[y_proyectil_vals[0]],
+        x=[x_list[0]],
+        y=[y_proy_list[0]],
         mode="lines",
-        name=t["proyectil_movil"],
+        name=proyectil_lbl,
         line=dict(color="#facc15", width=3.2)
     )
 
     trace_bala = go.Scatter(
-        x=[x_vals[0]],
-        y=[y_proyectil_vals[0]],
+        x=[x_list[0]],
+        y=[y_proy_list[0]],
         mode="markers",
-        name=t["proyectil_movil"],
+        name=proyectil_lbl,
         marker=dict(
             size=13,
             color="#facc15",
@@ -522,10 +541,10 @@ def construir_grafica_simulacion_fluida():
     )
 
     trace_extremos = go.Scatter(
-        x=[0, distancia],
-        y=[-altura_mira, tamano],
+        x=[0, distancia_val],
+        y=[-altura_mira_val, tamano_val],
         mode="markers",
-        name=t["punto_impacto"],
+        name="extremos",
         marker=dict(
             size=[8, 13],
             color=["#666666", "#ffffff"],
@@ -538,8 +557,7 @@ def construir_grafica_simulacion_fluida():
     frames = []
     for f_idx in range(1, total_frames + 1):
         frac = f_idx / total_frames
-        idx_fin = min(int(frac * (num_puntos - 1)), num_puntos - 1)
-        idx_fin = max(idx_fin, 1)
+        idx_fin = min(max(int(frac * (n_pts - 1)), 1), n_pts - 1)
 
         frames.append(
             go.Frame(
@@ -548,14 +566,14 @@ def construir_grafica_simulacion_fluida():
                     trace_mira,
                     trace_guia,
                     go.Scatter(
-                        x=x_vals[: idx_fin + 1],
-                        y=y_proyectil_vals[: idx_fin + 1],
+                        x=x_list[: idx_fin + 1],
+                        y=y_proy_list[: idx_fin + 1],
                         mode="lines",
                         line=dict(color="#facc15", width=3.2)
                     ),
                     go.Scatter(
-                        x=[x_vals[idx_fin]],
-                        y=[y_proyectil_vals[idx_fin]],
+                        x=[x_list[idx_fin]],
+                        y=[y_proy_list[idx_fin]],
                         mode="markers",
                         marker=dict(
                             size=13,
@@ -574,36 +592,81 @@ def construir_grafica_simulacion_fluida():
         frames=frames
     )
 
-    fig = aplicar_estilo_ejes(fig, altura=360)
+    rango_y = max(max_y_val - min_y_val, 2.0)
+    margen_inf = min_y_val - rango_y * 0.2
+    margen_sup = max_y_val + rango_y * 0.25
+
     fig.update_layout(
-        margin=dict(l=10, r=10, t=10, b=50),
+        paper_bgcolor="#000000",
+        plot_bgcolor="#000000",
+        font=dict(color="#aaaaaa", family="sans-serif", size=11),
+        xaxis_title=dict(text=f"{eje_x_lbl} ({unidad_dist_corta_val})", font=dict(size=11, color="#ffffff")),
+        yaxis_title=dict(text=f"{eje_y_lbl} ({unidad_tam_corta_val})", font=dict(size=11, color="#ffffff")),
+        yaxis=dict(
+            range=[margen_inf, margen_sup],
+            gridcolor="#141414",
+            zerolinecolor="#2e2e2e",
+            showspikes=False
+        ),
+        xaxis=dict(
+            range=[-distancia_val * 0.02, distancia_val * 1.06],
+            gridcolor="#141414",
+            showspikes=False
+        ),
+        height=370,
+        margin=dict(l=15, r=15, t=15, b=68),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="right",
+            x=1,
+            font=dict(size=10, color="#cccccc")
+        ),
+        hovermode="x unified",
+        hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12)),
         updatemenus=[
             dict(
                 type="buttons",
                 showactive=False,
                 x=0.0,
-                y=-0.16,
+                y=-0.19,
                 xanchor="left",
                 yanchor="top",
+                pad=dict(r=12, t=4, b=4),
                 bgcolor="#1a1a1a",
-                bordercolor="#444444",
+                bordercolor="#555555",
                 font=dict(color="#ffffff", size=12),
                 buttons=[
                     dict(
-                        label=f"▶ {t['play_label']}",
+                        label=f"  ▶  {play_lbl}  ",
                         method="animate",
                         args=[
                             None,
                             dict(
-                                frame=dict(duration=14, redraw=False),
+                                frame=dict(duration=16, redraw=False),
                                 transition=dict(duration=0),
                                 fromcurrent=True,
                                 mode="immediate"
                             )
                         ]
-                    ),
+                    )
+                ]
+            ),
+            dict(
+                type="buttons",
+                showactive=False,
+                x=0.14,
+                y=-0.19,
+                xanchor="left",
+                yanchor="top",
+                pad=dict(l=12, t=4, b=4),
+                bgcolor="#1a1a1a",
+                bordercolor="#555555",
+                font=dict(color="#ffffff", size=12),
+                buttons=[
                     dict(
-                        label=f"⏸ {t['pausa_label']}",
+                        label=f"  ⏸  {pausa_lbl}  ",
                         method="animate",
                         args=[
                             [None],
@@ -688,9 +751,29 @@ else:
             st.session_state["pagina"] = "principal"
             st.rerun()
 
+    fig_sim = construir_grafica_simulacion_fluida(
+        float(distancia),
+        float(dist_m),
+        float(tamano),
+        float(altura_mira),
+        unidad_dist_corta,
+        unidad_tam_corta,
+        t["eje_x"],
+        t["eje_y"],
+        t["linea_mira"],
+        t["trayectoria_proyectil"],
+        t["proyectil_movil"],
+        t["play_label"],
+        t["pausa_label"],
+        tuple(x_vals),
+        tuple(y_proyectil_vals),
+        float(min_y),
+        float(max_y)
+    )
+
     with st.container(border=True):
         st.plotly_chart(
-            construir_grafica_simulacion_fluida(),
+            fig_sim,
             use_container_width=True,
             config={"displayModeBar": False},
             key="grafica_simulacion_nativa"
