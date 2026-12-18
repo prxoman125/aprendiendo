@@ -122,7 +122,7 @@ TEXTOS = {
         "punto_origen": "Origen",
         "punto_impacto": "Impacto",
         "boton_simular": "Iniciar simulación",
-        "boton_simular_help": "Anima el recorrido del proyectil desde el origen hasta el objetivo en esta sección."
+        "boton_simular_help": "Anima el recorrido del proyectil con 120 frames en esta sección."
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -173,7 +173,7 @@ TEXTOS = {
         "punto_origen": "Origin",
         "punto_impacto": "Impact",
         "boton_simular": "Start simulation",
-        "boton_simular_help": "Animates the projectile traveling from the origin to the target in this section."
+        "boton_simular_help": "Animates the projectile traveling across 120 frames in this section."
     }
 }
 
@@ -282,8 +282,8 @@ else:
     clics = moa_exacto / 0.50
     angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
 
-# --- CÁLCULO DE SERIES ---
-num_puntos = 100
+# --- CÁLCULO DE SERIES DE ALTA RESOLUCIÓN ---
+num_puntos = 240
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_rel_vals = []
 y_proyectil_vals = []
@@ -353,7 +353,6 @@ def aplicar_estilo_ejes(fig, altura=290):
 def construir_grafica_principal():
     fig = go.Figure()
 
-    # Línea 1: Línea de mira
     fig.add_trace(go.Scatter(
         x=[0, distancia],
         y=[0, 0],
@@ -362,7 +361,6 @@ def construir_grafica_principal():
         line=dict(color="#555555", width=1.5, dash="dot")
     ))
 
-    # Línea 2: Trayectoria del proyectil
     fig.add_trace(go.Scatter(
         x=x_vals,
         y=y_proyectil_vals,
@@ -371,7 +369,6 @@ def construir_grafica_principal():
         line=dict(color="#38bdf8", width=2.4, shape="spline")
     ))
 
-    # Línea 3: Desviación relativa
     fig.add_trace(go.Scatter(
         x=x_vals,
         y=y_rel_vals,
@@ -382,7 +379,6 @@ def construir_grafica_principal():
         fillcolor="rgba(255, 255, 255, 0.03)"
     ))
 
-    # Línea 4: Ajuste por clic
     fig.add_trace(go.Scatter(
         x=x_vals,
         y=y_ajuste_vals,
@@ -391,7 +387,6 @@ def construir_grafica_principal():
         line=dict(color="#9ca3af", width=1.6, dash="dash", shape="spline")
     ))
 
-    # Marcador de origen y de impacto con X blanca
     fig.add_trace(go.Scatter(
         x=[0, distancia],
         y=[-altura_mira, tamano],
@@ -418,7 +413,6 @@ def construir_grafica_principal():
 def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
     fig = go.Figure()
 
-    # Línea de mira como referencia sutil
     fig.add_trace(go.Scatter(
         x=[0, distancia],
         y=[0, 0],
@@ -427,7 +421,6 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         line=dict(color="#444444", width=1.2, dash="dot")
     ))
 
-    # Guía tenue de la trayectoria completa
     fig.add_trace(go.Scatter(
         x=x_vals,
         y=y_proyectil_vals,
@@ -436,17 +429,14 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         line=dict(color="rgba(56, 189, 248, 0.25)", width=1.6, shape="spline")
     ))
 
-    # Rastro recorrido por el proyectil
-    if len(x_proy) > 0:
-        fig.add_trace(go.Scatter(
-            x=x_proy,
-            y=y_proy,
-            mode="lines",
-            name=t["proyectil_movil"],
-            line=dict(color="#facc15", width=3.0)
-        ))
+    fig.add_trace(go.Scatter(
+        x=x_proy if len(x_proy) > 0 else [None],
+        y=y_proy if len(y_proy) > 0 else [None],
+        mode="lines",
+        name=t["proyectil_movil"],
+        line=dict(color="#facc15", width=3.0)
+    ))
 
-    # Marcador del proyectil en movimiento
     fig.add_trace(go.Scatter(
         x=[x_bala],
         y=[y_bala],
@@ -461,7 +451,6 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         showlegend=False
     ))
 
-    # Marcador de origen e impacto
     fig.add_trace(go.Scatter(
         x=[0, distancia],
         y=[-altura_mira, tamano],
@@ -518,7 +507,7 @@ with col_main:
             )
             st.caption(f"{t['clics_exacto']} {clics:.2f}")
 
-    # --- SECCIÓN INDEPENDIENTE: SIMULACIÓN ANIMADA ---
+    # --- SECCIÓN INDEPENDIENTE: SIMULACIÓN ANIMADA DE 120 FRAMES ---
     st.divider()
     with st.container(border=True):
         col_sim_txt, col_sim_btn = st.columns([4, 1])
@@ -534,24 +523,33 @@ with col_main:
             )
 
         sim_placeholder = st.empty()
+        total_frames = 120
 
         if simular:
-            pasos = 35
-            for paso in range(1, pasos + 1):
-                idx_actual = min(int((paso / pasos) * (num_puntos - 1)), num_puntos - 1)
+            for frame_idx in range(1, total_frames + 1):
+                # Curva de aceleración/desaceleración suave (ease-in-out)
+                t_norm = frame_idx / total_frames
+                ease = (
+                    2 * t_norm * t_norm
+                    if t_norm < 0.5
+                    else 1 - ((-2 * t_norm + 2) ** 2) / 2
+                )
+                idx_actual = min(int(ease * (num_puntos - 1)), num_puntos - 1)
+
                 fig_anim = construir_grafica_simulacion(
                     x_vals[: idx_actual + 1],
                     y_proyectil_vals[: idx_actual + 1],
                     x_vals[idx_actual],
                     y_proyectil_vals[idx_actual]
                 )
+                # Clave fija para actualizar el mismo componente sin parpadeo al recrearlo
                 sim_placeholder.plotly_chart(
                     fig_anim,
                     use_container_width=True,
                     config={"displayModeBar": False},
-                    key=f"grafica_sim_{paso}"
+                    key="grafica_sim_activa"
                 )
-                time.sleep(0.03)
+                time.sleep(0.012)
         else:
             fig_sim_inicial = construir_grafica_simulacion(
                 [],
@@ -563,5 +561,5 @@ with col_main:
                 fig_sim_inicial,
                 use_container_width=True,
                 config={"displayModeBar": False},
-                key="grafica_sim_inicial"
+                key="grafica_sim_activa"
             )
