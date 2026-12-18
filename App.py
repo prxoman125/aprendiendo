@@ -1,5 +1,6 @@
 import streamlit as st
 import math
+import time
 import plotly.graph_objects as go
 import os
 
@@ -17,7 +18,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CSS PARA ESTILOS, MODO OSCURO, TRANSICIÓN SIN SALTOS Y BOTONES ---
+# --- CSS PARA ESTILOS, MODO OSCURO, TRANSICIÓN SUAVE Y BOTONES ---
 st.markdown("""
     <style>
         /* Ocultar barra superior nativa de Streamlit por completo */
@@ -44,7 +45,21 @@ st.markdown("""
         /* Evitar salto visual (layout shift) mientras Plotly monta el gráfico */
         div[data-testid="stPlotlyChart"] {
             min-height: 290px;
-            transition: opacity 0.15s ease-in-out;
+        }
+        /* Pantalla negra suave de transición (~0.5s) */
+        @keyframes fadeBlackTransition {
+            0% { opacity: 0; }
+            25% { opacity: 1; }
+            75% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+        .black-transition-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: #000000;
+            z-index: 99999;
+            pointer-events: none;
+            animation: fadeBlackTransition 0.5s ease-in-out forwards;
         }
         h1, h2, h3, h4, h5, h6, p, span, label {
             color: #ffffff !important;
@@ -202,12 +217,13 @@ defaults = {
     "pagina": "principal",
     "idioma": "Español",
     "idx_dist": 0,
-    "distancia": 100.0,
+    "input_distancia": 100.0,
     "idx_tam": 0,
-    "tamano": 10.0,
-    "altura_mira": 0.0,
-    "velocidad_ref": 800.0,
+    "input_tamano": 10.0,
+    "input_altura_mira": 0.0,
+    "input_velocidad_ref": 800.0,
     "idx_torreta": 0,
+    "mostrar_transicion": False,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -216,11 +232,18 @@ for k, v in defaults.items():
 
 def ir_a_simulacion():
     st.session_state["pagina"] = "simulacion"
+    st.session_state["mostrar_transicion"] = True
 
 
 def volver_a_principal():
     st.session_state["pagina"] = "principal"
+    st.session_state["mostrar_transicion"] = True
 
+
+if st.session_state.get("mostrar_transicion", False):
+    st.markdown('<div class="black-transition-overlay"></div>', unsafe_allow_html=True)
+    st.session_state["mostrar_transicion"] = False
+    time.sleep(0.5)
 
 idioma = st.session_state["idioma"]
 t = TEXTOS[idioma]
@@ -252,14 +275,14 @@ if st.session_state["pagina"] == "principal":
             )
             st.session_state["idx_dist"] = idx_dist
 
+            # Sin pasar `value=` cuando ya existe `key` en session_state, evitando resets al pulsar '+' rápido
             distancia = st.number_input(
                 t["distancia"],
                 min_value=1.0,
-                value=float(st.session_state["distancia"]),
                 step=10.0,
+                key="input_distancia",
                 help=t["distancia_help"]
             )
-            st.session_state["distancia"] = distancia
 
             idx_tam = st.selectbox(
                 t["unidad_tam"],
@@ -273,29 +296,26 @@ if st.session_state["pagina"] == "principal":
             tamano = st.number_input(
                 t["tamano"],
                 min_value=0.0,
-                value=float(st.session_state["tamano"]),
                 step=0.5,
+                key="input_tamano",
                 help=t["tamano_help"]
             )
-            st.session_state["tamano"] = tamano
 
             altura_mira = st.number_input(
                 t["altura_mira"],
                 min_value=0.0,
-                value=float(st.session_state["altura_mira"]),
                 step=0.5,
+                key="input_altura_mira",
                 help=t["altura_mira_help"]
             )
-            st.session_state["altura_mira"] = altura_mira
 
             velocidad_ref = st.number_input(
                 t["velocidad_ref"],
                 min_value=1.0,
-                value=float(st.session_state["velocidad_ref"]),
                 step=25.0,
+                key="input_velocidad_ref",
                 help=t["velocidad_ref_help"]
             )
-            st.session_state["velocidad_ref"] = velocidad_ref
 
             idx_torreta = st.selectbox(
                 t["torreta"],
@@ -307,11 +327,11 @@ if st.session_state["pagina"] == "principal":
             st.session_state["idx_torreta"] = idx_torreta
 else:
     idx_dist = st.session_state["idx_dist"]
-    distancia = st.session_state["distancia"]
+    distancia = float(st.session_state["input_distancia"])
     idx_tam = st.session_state["idx_tam"]
-    tamano = st.session_state["tamano"]
-    altura_mira = st.session_state["altura_mira"]
-    velocidad_ref = st.session_state["velocidad_ref"]
+    tamano = float(st.session_state["input_tamano"])
+    altura_mira = float(st.session_state["input_altura_mira"])
+    velocidad_ref = float(st.session_state["input_velocidad_ref"])
     idx_torreta = st.session_state["idx_torreta"]
 
 # --- LÓGICA DE CÁLCULO ---
@@ -511,7 +531,6 @@ def construir_grafica_simulacion_fluida(
     total_frames = 60
     n_pts = len(x_list)
 
-    # Línea guía horizontal de mira
     trace_mira = go.Scatter(
         x=[0, distancia_val],
         y=[0, 0],
@@ -520,7 +539,6 @@ def construir_grafica_simulacion_fluida(
         line=dict(color="#4a4a55", width=1.2, dash="dash")
     )
 
-    # Guía tenue de la trayectoria proyectada completa
     trace_guia = go.Scatter(
         x=x_list,
         y=y_proy_list,
@@ -529,7 +547,6 @@ def construir_grafica_simulacion_fluida(
         line=dict(color="rgba(56, 189, 248, 0.22)", width=2.0, shape="spline")
     )
 
-    # Halo sutil del rastro para diferenciarlo de la gráfica principal
     trace_rastro_halo = go.Scatter(
         x=[x_list[0]],
         y=[y_proy_list[0]],
@@ -540,7 +557,6 @@ def construir_grafica_simulacion_fluida(
         showlegend=False
     )
 
-    # Rastro sólido principal del proyectil
     trace_rastro = go.Scatter(
         x=[x_list[0]],
         y=[y_proy_list[0]],
@@ -549,7 +565,6 @@ def construir_grafica_simulacion_fluida(
         line=dict(color="#facc15", width=2.6)
     )
 
-    # Halo exterior del proyectil
     trace_bala_halo = go.Scatter(
         x=[x_list[0]],
         y=[y_proy_list[0]],
@@ -564,7 +579,6 @@ def construir_grafica_simulacion_fluida(
         showlegend=False
     )
 
-    # Núcleo del proyectil en movimiento
     trace_bala = go.Scatter(
         x=[x_list[0]],
         y=[y_proy_list[0]],
@@ -579,7 +593,6 @@ def construir_grafica_simulacion_fluida(
         showlegend=False
     )
 
-    # Marcadores de origen (mira) e impacto (retícula X blanca)
     trace_extremos = go.Scatter(
         x=[0, distancia_val],
         y=[-altura_mira_val, tamano_val],
@@ -649,7 +662,6 @@ def construir_grafica_simulacion_fluida(
             showspikes=False
         ),
         shapes=[
-            # Línea vertical sutil que marca la posición del objetivo
             dict(
                 type="line",
                 x0=distancia_val,
