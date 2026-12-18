@@ -44,7 +44,7 @@ st.markdown("""
         h1, h2, h3, h4, h5, h6, p, span, label {
             color: #ffffff !important;
         }
-        
+
         /* Botones de más y menos: el brillo solo ocurre al presionar (:active) y se quita al soltar */
         [data-testid="stNumberInput"] button {
             color: #888888 !important;
@@ -111,6 +111,8 @@ TEXTOS = {
         "eje_y": "Desviación",
         "linea_mira": "Línea de mira",
         "trayectoria_proyectil": "Trayectoria del proyectil",
+        "trayectoria_relativa": "Desviación relativa",
+        "trayectoria_corregida": "Ajuste estimado por clic",
         "punto_origen": "Origen",
         "punto_impacto": "Impacto"
     },
@@ -153,6 +155,8 @@ TEXTOS = {
         "eje_y": "Offset",
         "linea_mira": "Line of sight",
         "trayectoria_proyectil": "Projectile trajectory",
+        "trayectoria_relativa": "Relative offset",
+        "trayectoria_corregida": "Estimated click adjustment",
         "punto_origen": "Origin",
         "punto_impacto": "Impact"
     }
@@ -172,10 +176,10 @@ with col_param:
             help=t_init["idioma_help"]
         )
         t = TEXTOS[idioma]
-        
+
         st.divider()
         st.header(t["panel_entrada"])
-        
+
         idx_dist = st.selectbox(
             t["unidad_dist"],
             range(len(t["unidades_dist_opciones"])),
@@ -217,12 +221,15 @@ unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
 if idx_tam == 0:
     tam_m = tamano / 100.0
+    factor_m_a_unidad_tam = 100.0
     unidad_tam_corta = "cm"
 elif idx_tam == 1:
     tam_m = tamano / 1000.0
+    factor_m_a_unidad_tam = 1000.0
     unidad_tam_corta = "mm"
 else:
     tam_m = tamano * 0.0254
+    factor_m_a_unidad_tam = 1.0 / 0.0254
     unidad_tam_corta = "in"
 
 angulo_rad = math.atan(tam_m / dist_m)
@@ -234,58 +241,121 @@ valor_1_moa_cm = (dist_m * math.tan(math.radians(1.0 / 60.0))) * 100.0
 
 if idx_torreta == 0:
     clics = mrad_exacto / 0.1
+    angulo_clic_rad = round(clics) * 0.1 * 0.001
 elif idx_torreta == 1:
     clics = mrad_exacto / 0.05
+    angulo_clic_rad = round(clics) * 0.05 * 0.001
 elif idx_torreta == 2:
     clics = moa_exacto / 0.25
+    angulo_clic_rad = math.radians(round(clics) * 0.25 / 60.0)
 elif idx_torreta == 3:
     clics = moa_exacto / 0.125
+    angulo_clic_rad = math.radians(round(clics) * 0.125 / 60.0)
 else:
     clics = moa_exacto / 0.50
+    angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
 
 with col_main:
     # --- PANEL PRINCIPAL ---
     st.title(t["titulo"])
     st.caption(t["subtitulo"])
 
-    # --- 1. GRÁFICA PROFESIONAL ARRIBA ---
-    num_puntos = 80
+    # --- 1. GRÁFICA DINÁMICA SEGÚN PARÁMETROS ---
+    num_puntos = 100
     x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
-    y_vals = [tamano * ((i / (num_puntos - 1)) ** 1.3) for i in range(num_puntos)]
+
+    y_rel_vals = []
+    y_proyectil_vals = []
+    y_ajuste_vals = []
+
+    # Elevación inicial relativa para que el proyectil cruce la línea de mira y llegue a `tamano` en `distancia`
+    elevacion_pico = max(tamano * 0.35, 1.5)
+
+    for i in range(num_puntos):
+        frac = i / (num_puntos - 1)
+        x_actual = distancia * frac
+        dist_m_actual = dist_m * frac
+
+        # Curva de desviación relativa
+        desv_actual = tamano * (frac ** 1.35)
+        y_rel_vals.append(desv_actual)
+
+        # Trayectoria parabólica del proyectil: sube desde 0, alcanza un pico y llega a `tamano` en el objetivo
+        trayectoria_actual = (
+            4.0 * elevacion_pico * frac * (1.0 - frac)
+            + tamano * (frac ** 1.2)
+        )
+        y_proyectil_vals.append(trayectoria_actual)
+
+        # Desplazamiento angular por clics redondeados a lo largo de la distancia
+        ajuste_unidad_tam = (dist_m_actual * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
+        y_ajuste_vals.append(desv_actual - ajuste_unidad_tam)
 
     fig = go.Figure()
 
+    # Línea 1: Línea de mira
     fig.add_trace(go.Scatter(
         x=[0, distancia],
         y=[0, 0],
         mode="lines",
         name=t["linea_mira"],
-        line=dict(color="#333333", width=1.5, dash="dot")
+        line=dict(color="#555555", width=1.5, dash="dot")
+    ))
+
+    # Línea 2: Trayectoria del proyectil
+    fig.add_trace(go.Scatter(
+        x=x_vals,
+        y=y_proyectil_vals,
+        mode="lines",
+        name=t["trayectoria_proyectil"],
+        line=dict(color="#38bdf8", width=2.4, shape="spline")
+    ))
+
+    # Línea 3: Desviación relativa / ajuste por clic
+    fig.add_trace(go.Scatter(
+        x=x_vals,
+        y=y_rel_vals,
+        mode="lines",
+        name=t["trayectoria_relativa"],
+        line=dict(color="#ffffff", width=2.2, shape="spline"),
+        fill="toexty",
+        fillcolor="rgba(255, 255, 255, 0.03)"
     ))
 
     fig.add_trace(go.Scatter(
         x=x_vals,
-        y=y_vals,
+        y=y_ajuste_vals,
         mode="lines",
-        name=t["trayectoria_proyectil"],
-        line=dict(color="#ffffff", width=2.5, shape="spline"),
-        fill="tonexty",
-        fillcolor="rgba(255, 255, 255, 0.02)"
+        name=t["trayectoria_corregida"],
+        line=dict(color="#9ca3af", width=1.6, dash="dash", shape="spline")
     ))
 
+    # Marcador de impacto con X blanca
     fig.add_trace(go.Scatter(
         x=[0, distancia],
         y=[0, tamano],
         mode="markers+text",
         name=t["punto_impacto"],
-        marker=dict(size=[8, 11], color=["#555555", "#ffffff"], symbol=["circle", "x-thin"], line=dict(width=2, color="#000000")),
-        text=[t["punto_origen"], f"{tamano} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD)"],
+        marker=dict(
+            size=[8, 13],
+            color=["#666666", "#ffffff"],
+            symbol=["circle", "x-thin"],
+            line=dict(width=2.5, color="#ffffff")
+        ),
+        text=[
+            t["punto_origen"],
+            f"{tamano:g} {unidad_tam_corta} ({mrad_exacto:.2f} MRAD / {moa_exacto:.2f} MOA)"
+        ],
         textposition=["top right", "top left"],
-        textfont=dict(size=11, color="#bbbbbb"),
+        textfont=dict(size=11, color="#ffffff"),
         showlegend=False
     ))
 
-    margen_y = max(tamano * 1.4, 5.0)
+    max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
+    min_y = min([0.0] + y_proyectil_vals + y_ajuste_vals + [-1.0])
+    rango_y = max(max_y - min_y, 2.0)
+    margen_inf = min_y - rango_y * 0.2
+    margen_sup = max_y + rango_y * 0.25
 
     fig.update_layout(
         paper_bgcolor="#000000",
@@ -293,11 +363,27 @@ with col_main:
         font=dict(color="#aaaaaa", family="sans-serif", size=11),
         xaxis_title=dict(text=f"{t['eje_x']} ({unidad_dist_corta})", font=dict(size=11, color="#ffffff")),
         yaxis_title=dict(text=f"{t['eje_y']} ({unidad_tam_corta})", font=dict(size=11, color="#ffffff")),
-        yaxis=dict(range=[-margen_y * 0.2, margen_y], gridcolor="#111111", zerolinecolor="#262626", showspikes=False),
-        xaxis=dict(range=[-distancia * 0.02, distancia * 1.06], gridcolor="#111111", showspikes=False),
-        height=270,
+        yaxis=dict(
+            range=[margen_inf, margen_sup],
+            gridcolor="#141414",
+            zerolinecolor="#2e2e2e",
+            showspikes=False
+        ),
+        xaxis=dict(
+            range=[-distancia * 0.02, distancia * 1.06],
+            gridcolor="#141414",
+            showspikes=False
+        ),
+        height=290,
         margin=dict(l=10, r=10, t=10, b=10),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10, color="#aaaaaa")),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="right",
+            x=1,
+            font=dict(size=10, color="#cccccc")
+        ),
         hovermode="x unified",
         hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12))
     )
@@ -314,7 +400,7 @@ with col_main:
                 value=f"{mrad_exacto:.3f} MRAD"
             )
             st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
-                
+
     with r_col2:
         with st.container(border=True):
             st.metric(
