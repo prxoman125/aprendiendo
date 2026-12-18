@@ -1,6 +1,5 @@
 import streamlit as st
 import math
-import time
 import plotly.graph_objects as go
 import os
 
@@ -91,6 +90,8 @@ TEXTOS = {
         "tamano_help": "Separación entre el punto de impacto y el punto de mira, o tamaño total del objetivo/grupo.",
         "altura_mira": "Altura de la mira",
         "altura_mira_help": "Distancia vertical entre el eje del cañón y el centro de la mira (en la unidad de desviación elegida).",
+        "velocidad_ref": "Velocidad de referencia (m/s)",
+        "velocidad_ref_help": "Velocidad inicial aproximada usada para estimar el tiempo de recorrido de la distancia.",
         "torreta": "Valor por clic",
         "torreta_help": "Cuánto cambia el punto de impacto en la mira por cada clic de la torreta.",
         "torreta_opciones": [
@@ -120,9 +121,15 @@ TEXTOS = {
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
         "volver_principal": "Volver a parámetros",
         "sim_titulo": "Simulación de Trayectoria",
-        "sim_subtitulo": "Vista dedicada a la animación del proyectil con los valores calculados.",
-        "boton_simular": "Reproducir animación",
-        "boton_simular_help": "Inicia la animación del proyectil en la gráfica inferior."
+        "sim_subtitulo": "Usa el botón Play de la gráfica para una animación fluida sin parpadeos desde el navegador.",
+        "play_label": "Reproducir",
+        "pausa_label": "Pausar",
+        "tiempo_vuelo_label": "Tiempo estimado de vuelo",
+        "tiempo_vuelo_desc": "Basado en distancia y velocidad de referencia",
+        "dist_recorrida_label": "Distancia total",
+        "dist_recorrida_desc": "Equivalente en metros:",
+        "desv_final_label": "Desviación final",
+        "desv_final_desc": "Altura de mira incluida:"
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -142,6 +149,8 @@ TEXTOS = {
         "tamano_help": "Distance between the point of impact and point of aim, or the target/group size.",
         "altura_mira": "Sight height",
         "altura_mira_help": "Vertical distance between the bore centerline and the optic centerline (in the selected offset unit).",
+        "velocidad_ref": "Reference velocity (m/s)",
+        "velocidad_ref_help": "Approximate muzzle/reference speed used to estimate travel time over the distance.",
         "torreta": "Turret click value",
         "torreta_help": "How much the point of impact shifts per single click of your scope turret.",
         "torreta_opciones": [
@@ -171,9 +180,15 @@ TEXTOS = {
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
         "volver_principal": "Back to parameters",
         "sim_titulo": "Trajectory Simulation",
-        "sim_subtitulo": "Dedicated view for the projectile animation using the calculated values.",
-        "boton_simular": "Play animation",
-        "boton_simular_help": "Starts the projectile animation in the chart below."
+        "sim_subtitulo": "Use the chart's Play button for smooth, flicker-free browser animation.",
+        "play_label": "Play",
+        "pausa_label": "Pause",
+        "tiempo_vuelo_label": "Estimated flight time",
+        "tiempo_vuelo_desc": "Based on distance and reference velocity",
+        "dist_recorrida_label": "Total distance",
+        "dist_recorrida_desc": "Equivalent in meters:",
+        "desv_final_label": "Final offset",
+        "desv_final_desc": "Including sight height:"
     }
 }
 
@@ -192,6 +207,8 @@ if "tamano" not in st.session_state:
     st.session_state["tamano"] = 10.0
 if "altura_mira" not in st.session_state:
     st.session_state["altura_mira"] = 0.0
+if "velocidad_ref" not in st.session_state:
+    st.session_state["velocidad_ref"] = 800.0
 if "idx_torreta" not in st.session_state:
     st.session_state["idx_torreta"] = 0
 
@@ -261,6 +278,15 @@ if st.session_state["pagina"] == "principal":
             )
             st.session_state["altura_mira"] = altura_mira
 
+            velocidad_ref = st.number_input(
+                t["velocidad_ref"],
+                min_value=1.0,
+                value=float(st.session_state["velocidad_ref"]),
+                step=25.0,
+                help=t["velocidad_ref_help"]
+            )
+            st.session_state["velocidad_ref"] = velocidad_ref
+
             idx_torreta = st.selectbox(
                 t["torreta"],
                 range(len(t["torreta_opciones"])),
@@ -275,6 +301,7 @@ else:
     idx_tam = st.session_state["idx_tam"]
     tamano = st.session_state["tamano"]
     altura_mira = st.session_state["altura_mira"]
+    velocidad_ref = st.session_state["velocidad_ref"]
     idx_torreta = st.session_state["idx_torreta"]
 
 # --- LÓGICA DE CÁLCULO ---
@@ -321,8 +348,11 @@ else:
     clics = moa_exacto / 0.50
     angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
 
+tiempo_vuelo_s = dist_m / velocidad_ref
+desv_total_unidad = tamano + altura_mira
+
 # --- CÁLCULO DE SERIES ---
-num_puntos = 200
+num_puntos = 240
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_rel_vals = []
 y_proyectil_vals = []
@@ -449,36 +479,37 @@ def construir_grafica_principal():
     return aplicar_estilo_ejes(fig, altura=290)
 
 
-def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
-    fig = go.Figure()
+def construir_grafica_simulacion_fluida():
+    # Animación nativa en Plotly con 120 frames ejecutados en el navegador sin rerender de Streamlit
+    total_frames = 120
 
-    fig.add_trace(go.Scatter(
+    trace_mira = go.Scatter(
         x=[0, distancia],
         y=[0, 0],
         mode="lines",
         name=t["linea_mira"],
         line=dict(color="#444444", width=1.2, dash="dot")
-    ))
+    )
 
-    fig.add_trace(go.Scatter(
+    trace_guia = go.Scatter(
         x=x_vals,
         y=y_proyectil_vals,
         mode="lines",
         name=t["trayectoria_proyectil"],
         line=dict(color="rgba(56, 189, 248, 0.25)", width=1.8, shape="spline")
-    ))
+    )
 
-    fig.add_trace(go.Scatter(
-        x=x_proy if len(x_proy) > 0 else [None],
-        y=y_proy if len(y_proy) > 0 else [None],
+    trace_rastro = go.Scatter(
+        x=[x_vals[0]],
+        y=[y_proyectil_vals[0]],
         mode="lines",
         name=t["proyectil_movil"],
         line=dict(color="#facc15", width=3.2)
-    ))
+    )
 
-    fig.add_trace(go.Scatter(
-        x=[x_bala],
-        y=[y_bala],
+    trace_bala = go.Scatter(
+        x=[x_vals[0]],
+        y=[y_proyectil_vals[0]],
         mode="markers",
         name=t["proyectil_movil"],
         marker=dict(
@@ -488,9 +519,9 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
             line=dict(width=2, color="#000000")
         ),
         showlegend=False
-    ))
+    )
 
-    fig.add_trace(go.Scatter(
+    trace_extremos = go.Scatter(
         x=[0, distancia],
         y=[-altura_mira, tamano],
         mode="markers",
@@ -502,9 +533,92 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
             line=dict(width=2.5, color="#ffffff")
         ),
         showlegend=False
-    ))
+    )
 
-    return aplicar_estilo_ejes(fig, altura=360)
+    frames = []
+    for f_idx in range(1, total_frames + 1):
+        frac = f_idx / total_frames
+        idx_fin = min(int(frac * (num_puntos - 1)), num_puntos - 1)
+        idx_fin = max(idx_fin, 1)
+
+        frames.append(
+            go.Frame(
+                name=f"frame_{f_idx}",
+                data=[
+                    trace_mira,
+                    trace_guia,
+                    go.Scatter(
+                        x=x_vals[: idx_fin + 1],
+                        y=y_proyectil_vals[: idx_fin + 1],
+                        mode="lines",
+                        line=dict(color="#facc15", width=3.2)
+                    ),
+                    go.Scatter(
+                        x=[x_vals[idx_fin]],
+                        y=[y_proyectil_vals[idx_fin]],
+                        mode="markers",
+                        marker=dict(
+                            size=13,
+                            color="#facc15",
+                            symbol="circle",
+                            line=dict(width=2, color="#000000")
+                        )
+                    ),
+                    trace_extremos
+                ]
+            )
+        )
+
+    fig = go.Figure(
+        data=[trace_mira, trace_guia, trace_rastro, trace_bala, trace_extremos],
+        frames=frames
+    )
+
+    fig = aplicar_estilo_ejes(fig, altura=360)
+    fig.update_layout(
+        margin=dict(l=10, r=10, t=10, b=50),
+        updatemenus=[
+            dict(
+                type="buttons",
+                showactive=False,
+                x=0.0,
+                y=-0.16,
+                xanchor="left",
+                yanchor="top",
+                bgcolor="#1a1a1a",
+                bordercolor="#444444",
+                font=dict(color="#ffffff", size=12),
+                buttons=[
+                    dict(
+                        label=f"▶ {t['play_label']}",
+                        method="animate",
+                        args=[
+                            None,
+                            dict(
+                                frame=dict(duration=14, redraw=False),
+                                transition=dict(duration=0),
+                                fromcurrent=True,
+                                mode="immediate"
+                            )
+                        ]
+                    ),
+                    dict(
+                        label=f"⏸ {t['pausa_label']}",
+                        method="animate",
+                        args=[
+                            [None],
+                            dict(
+                                frame=dict(duration=0, redraw=False),
+                                transition=dict(duration=0),
+                                mode="immediate"
+                            )
+                        ]
+                    )
+                ]
+            )
+        ]
+    )
+    return fig
 
 
 # =========================================================
@@ -564,56 +678,47 @@ if st.session_state["pagina"] == "principal":
 # PÁGINA 2: SIMULACIÓN DEDICADA (SIN PARÁMETROS)
 # =========================================================
 else:
-    col_enc, col_b1, col_b2 = st.columns([3, 1, 1])
+    col_enc, col_volver = st.columns([4, 1])
     with col_enc:
         st.title(t["sim_titulo"])
         st.caption(t["sim_subtitulo"])
-    with col_b1:
+    with col_volver:
         st.write("")
         if st.button(t["volver_principal"], use_container_width=True):
             st.session_state["pagina"] = "principal"
             st.rerun()
-    with col_b2:
-        st.write("")
-        reproducir = st.button(
-            t["boton_simular"],
-            help=t["boton_simular_help"],
-            use_container_width=True
-        )
 
     with st.container(border=True):
-        zona_animacion = st.empty()
-        pasos = 90
+        st.plotly_chart(
+            construir_grafica_simulacion_fluida(),
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key="grafica_simulacion_nativa"
+        )
 
-        if reproducir:
-            for paso in range(1, pasos + 1):
-                frac_anim = paso / pasos
-                idx_actual = min(int(frac_anim * (num_puntos - 1)), num_puntos - 1)
-                fig_frame = construir_grafica_simulacion(
-                    x_vals[: idx_actual + 1],
-                    y_proyectil_vals[: idx_actual + 1],
-                    x_vals[idx_actual],
-                    y_proyectil_vals[idx_actual]
-                )
-                with zona_animacion.container():
-                    st.plotly_chart(
-                        fig_frame,
-                        use_container_width=True,
-                        config={"displayModeBar": False},
-                        key=f"anim_step_{paso}"
-                    )
-                time.sleep(0.015)
-        else:
-            fig_base = construir_grafica_simulacion(
-                x_vals,
-                y_proyectil_vals,
-                x_vals[-1],
-                y_proyectil_vals[-1]
+    # --- DATOS DEBAJO DE LA SIMULACIÓN ---
+    s_col1, s_col2, s_col3 = st.columns(3)
+
+    with s_col1:
+        with st.container(border=True):
+            st.metric(
+                label=t["tiempo_vuelo_label"],
+                value=f"{tiempo_vuelo_s:.3f} s"
             )
-            with zona_animacion.container():
-                st.plotly_chart(
-                    fig_base,
-                    use_container_width=True,
-                    config={"displayModeBar": False},
-                    key="anim_base"
-                )
+            st.caption(f"{t['tiempo_vuelo_desc']} ({velocidad_ref:g} m/s)")
+
+    with s_col2:
+        with st.container(border=True):
+            st.metric(
+                label=t["dist_recorrida_label"],
+                value=f"{distancia:g} {unidad_dist_corta}"
+            )
+            st.caption(f"{t['dist_recorrida_desc']} {dist_m:.2f} m")
+
+    with s_col3:
+        with st.container(border=True):
+            st.metric(
+                label=t["desv_final_label"],
+                value=f"{desv_total_unidad:g} {unidad_tam_corta}"
+            )
+            st.caption(f"{t['desv_final_desc']} {tamano:g} + {altura_mira:g} {unidad_tam_corta}")
