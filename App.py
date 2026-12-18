@@ -522,12 +522,11 @@ with col_main:
                 use_container_width=True
             )
 
-        sim_placeholder = st.empty()
+       sim_placeholder = st.empty()
         total_frames = 120
 
         if simular:
             for frame_idx in range(1, total_frames + 1):
-                # Curva de aceleración/desaceleración suave (ease-in-out)
                 t_norm = frame_idx / total_frames
                 ease = (
                     2 * t_norm * t_norm
@@ -542,12 +541,11 @@ with col_main:
                     x_vals[idx_actual],
                     y_proyectil_vals[idx_actual]
                 )
-                # Clave fija para actualizar el mismo componente sin parpadeo al recrearlo
                 sim_placeholder.plotly_chart(
                     fig_anim,
                     use_container_width=True,
                     config={"displayModeBar": False},
-                    key="grafica_sim_activa"
+                    key=f"grafica_sim_frame_{frame_idx}"
                 )
                 time.sleep(0.012)
         else:
@@ -561,5 +559,5 @@ with col_main:
                 fig_sim_inicial,
                 use_container_width=True,
                 config={"displayModeBar": False},
-                key="grafica_sim_activa"
+                key="grafica_sim_inicial"
             )
