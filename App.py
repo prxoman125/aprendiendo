@@ -85,10 +85,12 @@ TEXTOS = {
         "distancia": "Distancia al objetivo",
         "distancia_help": "Distancia en línea recta desde el punto de disparo hasta el objetivo.",
         "unidad_tam": "Unidad de desviación",
-        "unidad_tam_help": "Unidad de medida usada para la desviación del impacto o el tamaño del objetivo.",
+        "unidad_tam_help": "Unidad de medida usada para la desviación del impacto, tamaño o altura de mira.",
         "unidades_tam_opciones": ["Centímetros (cm)", "Milímetros (mm)", "Pulgadas (in)"],
         "tamano": "Desviación o tamaño",
         "tamano_help": "Separación entre el punto de impacto y el punto de mira, o tamaño total del objetivo/grupo.",
+        "altura_mira": "Altura de la mira",
+        "altura_mira_help": "Distancia vertical entre el eje del cañón y el centro de la mira (en la unidad de desviación elegida).",
         "torreta": "Valor por clic",
         "torreta_help": "Cuánto cambia el punto de impacto en la mira por cada clic de la torreta.",
         "torreta_opciones": [
@@ -129,10 +131,12 @@ TEXTOS = {
         "distancia": "Target distance",
         "distancia_help": "Straight-line distance from the firing position to the target.",
         "unidad_tam": "Offset unit",
-        "unidad_tam_help": "Unit of measurement used for impact offset or target/group size.",
+        "unidad_tam_help": "Unit of measurement used for impact offset, size, or sight height.",
         "unidades_tam_opciones": ["Centimeters (cm)", "Millimeters (mm)", "Inches (in)"],
         "tamano": "Impact offset or size",
         "tamano_help": "Distance between the point of impact and point of aim, or the target/group size.",
+        "altura_mira": "Sight height",
+        "altura_mira_help": "Vertical distance between the bore centerline and the optic centerline (in the selected offset unit).",
         "torreta": "Turret click value",
         "torreta_help": "How much the point of impact shifts per single click of your scope turret.",
         "torreta_opciones": [
@@ -208,6 +212,14 @@ with col_param:
             help=t["tamano_help"]
         )
 
+        altura_mira = st.number_input(
+            t["altura_mira"],
+            min_value=0.0,
+            value=0.0,
+            step=0.5,
+            help=t["altura_mira_help"]
+        )
+
         idx_torreta = st.selectbox(
             t["torreta"],
             range(len(t["torreta_opciones"])),
@@ -221,18 +233,23 @@ unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
 if idx_tam == 0:
     tam_m = tamano / 100.0
+    altura_mira_m = altura_mira / 100.0
     factor_m_a_unidad_tam = 100.0
     unidad_tam_corta = "cm"
 elif idx_tam == 1:
     tam_m = tamano / 1000.0
+    altura_mira_m = altura_mira / 1000.0
     factor_m_a_unidad_tam = 1000.0
     unidad_tam_corta = "mm"
 else:
     tam_m = tamano * 0.0254
+    altura_mira_m = altura_mira * 0.0254
     factor_m_a_unidad_tam = 1.0 / 0.0254
     unidad_tam_corta = "in"
 
-angulo_rad = math.atan(tam_m / dist_m)
+# Desplazamiento total considerando la altura de la mira respecto al eje del cañón
+desplazamiento_total_m = tam_m + altura_mira_m
+angulo_rad = math.atan(desplazamiento_total_m / dist_m)
 mrad_exacto = angulo_rad * 1000.0
 moa_exacto = math.degrees(angulo_rad) * 60.0
 
@@ -268,8 +285,7 @@ with col_main:
     y_proyectil_vals = []
     y_ajuste_vals = []
 
-    # Elevación inicial relativa para que el proyectil cruce la línea de mira y llegue a `tamano` en `distancia`
-    elevacion_pico = max(tamano * 0.35, 1.5)
+    elevacion_pico = max(abs(tamano) * 0.35, 1.5)
 
     for i in range(num_puntos):
         frac = i / (num_puntos - 1)
@@ -280,9 +296,10 @@ with col_main:
         desv_actual = tamano * (frac ** 1.35)
         y_rel_vals.append(desv_actual)
 
-        # Trayectoria parabólica del proyectil: sube desde 0, alcanza un pico y llega a `tamano` en el objetivo
+        # Trayectoria del proyectil partiendo desde -altura_mira y llegando a `tamano`
         trayectoria_actual = (
-            4.0 * elevacion_pico * frac * (1.0 - frac)
+            -altura_mira * (1.0 - frac)
+            + 4.0 * elevacion_pico * frac * (1.0 - frac)
             + tamano * (frac ** 1.2)
         )
         y_proyectil_vals.append(trayectoria_actual)
@@ -330,10 +347,10 @@ with col_main:
         line=dict(color="#9ca3af", width=1.6, dash="dash", shape="spline")
     ))
 
-    # Marcador de impacto con X blanca
+    # Marcador de origen y de impacto con X blanca
     fig.add_trace(go.Scatter(
         x=[0, distancia],
-        y=[0, tamano],
+        y=[-altura_mira, tamano],
         mode="markers+text",
         name=t["punto_impacto"],
         marker=dict(
@@ -352,7 +369,7 @@ with col_main:
     ))
 
     max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
-    min_y = min([0.0] + y_proyectil_vals + y_ajuste_vals + [-1.0])
+    min_y = min([-altura_mira] + y_proyectil_vals + y_ajuste_vals + [-1.0])
     rango_y = max(max_y - min_y, 2.0)
     margen_inf = min_y - rango_y * 0.2
     margen_sup = max_y + rango_y * 0.25
