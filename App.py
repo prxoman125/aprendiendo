@@ -330,8 +330,3 @@ with col_main:
                 value=f"{round(clics)} {t['clics_unidad']}"
             )
             st.caption(f"{t['clics_exacto']} {clics:.2f}")
-```[cite: 1]
-
-### Cambios realizados:
-* Se añadieron las claves `*_help` en `TEXTOS["Español"]` y `TEXTOS["English"]` para cada parámetro de entrada[cite: 1].
-* Se pasó `help=...` a los controles de **Idioma**, **Unidad de distancia**, **Distancia al objetivo**, **Unidad de desviación**, **Desviación o tamaño** y **Valor por clic**, para que Streamlit muestre automáticamente el ícono `?` y su explicación en el idioma seleccionado[cite: 1].
