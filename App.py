@@ -1,5 +1,6 @@
 import streamlit as st
 import math
+import time
 import plotly.graph_objects as go
 import os
 
@@ -115,8 +116,11 @@ TEXTOS = {
         "trayectoria_proyectil": "Trayectoria del proyectil",
         "trayectoria_relativa": "Desviación relativa",
         "trayectoria_corregida": "Ajuste estimado por clic",
+        "proyectil_movil": "Proyectil en movimiento",
         "punto_origen": "Origen",
-        "punto_impacto": "Impacto"
+        "punto_impacto": "Impacto",
+        "boton_simular": "Simular disparo",
+        "boton_simular_help": "Anima el recorrido del proyectil desde el origen hasta el objetivo."
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -161,8 +165,11 @@ TEXTOS = {
         "trayectoria_proyectil": "Projectile trajectory",
         "trayectoria_relativa": "Relative offset",
         "trayectoria_corregida": "Estimated click adjustment",
+        "proyectil_movil": "Moving projectile",
         "punto_origen": "Origin",
-        "punto_impacto": "Impact"
+        "punto_impacto": "Impact",
+        "boton_simular": "Simulate shot",
+        "boton_simular_help": "Animates the projectile traveling from the origin to the target."
     }
 }
 
@@ -247,7 +254,6 @@ else:
     factor_m_a_unidad_tam = 1.0 / 0.0254
     unidad_tam_corta = "in"
 
-# Desplazamiento total considerando la altura de la mira respecto al eje del cañón
 desplazamiento_total_m = tam_m + altura_mira_m
 angulo_rad = math.atan(desplazamiento_total_m / dist_m)
 mrad_exacto = angulo_rad * 1000.0
@@ -272,41 +278,11 @@ else:
     clics = moa_exacto / 0.50
     angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
 
-with col_main:
-    # --- PANEL PRINCIPAL ---
-    st.title(t["titulo"])
-    st.caption(t["subtitulo"])
 
-    # --- 1. GRÁFICA DINÁMICA SEGÚN PARÁMETROS ---
-    num_puntos = 100
-    x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
-
-    y_rel_vals = []
-    y_proyectil_vals = []
-    y_ajuste_vals = []
-
-    elevacion_pico = max(abs(tamano) * 0.35, 1.5)
-
-    for i in range(num_puntos):
-        frac = i / (num_puntos - 1)
-        x_actual = distancia * frac
-        dist_m_actual = dist_m * frac
-
-        # Curva de desviación relativa
-        desv_actual = tamano * (frac ** 1.35)
-        y_rel_vals.append(desv_actual)
-
-        # Trayectoria del proyectil partiendo desde -altura_mira y llegando a `tamano`
-        trayectoria_actual = (
-            -altura_mira * (1.0 - frac)
-            + 4.0 * elevacion_pico * frac * (1.0 - frac)
-            + tamano * (frac ** 1.2)
-        )
-        y_proyectil_vals.append(trayectoria_actual)
-
-        # Desplazamiento angular por clics redondeados a lo largo de la distancia
-        ajuste_unidad_tam = (dist_m_actual * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
-        y_ajuste_vals.append(desv_actual - ajuste_unidad_tam)
+def construir_figura(x_proy, y_proy, x_bala, y_bala, max_y, min_y):
+    rango_y = max(max_y - min_y, 2.0)
+    margen_inf = min_y - rango_y * 0.2
+    margen_sup = max_y + rango_y * 0.25
 
     fig = go.Figure()
 
@@ -339,12 +315,38 @@ with col_main:
         fillcolor="rgba(255, 255, 255, 0.03)"
     ))
 
+    # Línea 4: Ajuste por clic
     fig.add_trace(go.Scatter(
         x=x_vals,
         y=y_ajuste_vals,
         mode="lines",
         name=t["trayectoria_corregida"],
         line=dict(color="#9ca3af", width=1.6, dash="dash", shape="spline")
+    ))
+
+    # Rastro animado del proyectil
+    if len(x_proy) > 0:
+        fig.add_trace(go.Scatter(
+            x=x_proy,
+            y=y_proy,
+            mode="lines",
+            name=t["proyectil_movil"],
+            line=dict(color="#facc15", width=3.2)
+        ))
+
+    # Marcador del proyectil en movimiento
+    fig.add_trace(go.Scatter(
+        x=[x_bala],
+        y=[y_bala],
+        mode="markers",
+        name=t["proyectil_movil"],
+        marker=dict(
+            size=12,
+            color="#facc15",
+            symbol="circle",
+            line=dict(width=2, color="#000000")
+        ),
+        showlegend=False
     ))
 
     # Marcador de origen y de impacto con X blanca
@@ -367,12 +369,6 @@ with col_main:
         textfont=dict(size=11, color="#ffffff"),
         showlegend=False
     ))
-
-    max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
-    min_y = min([-altura_mira] + y_proyectil_vals + y_ajuste_vals + [-1.0])
-    rango_y = max(max_y - min_y, 2.0)
-    margen_inf = min_y - rango_y * 0.2
-    margen_sup = max_y + rango_y * 0.25
 
     fig.update_layout(
         paper_bgcolor="#000000",
@@ -404,8 +400,89 @@ with col_main:
         hovermode="x unified",
         hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12))
     )
+    return fig
 
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+with col_main:
+    # --- PANEL PRINCIPAL ---
+    col_titulo, col_boton = st.columns([4, 1])
+    with col_titulo:
+        st.title(t["titulo"])
+        st.caption(t["subtitulo"])
+    with col_boton:
+        st.write("")
+        simular = st.button(
+            t["boton_simular"],
+            help=t["boton_simular_help"],
+            use_container_width=True
+        )
+
+    # --- 1. GRÁFICA DINÁMICA SEGÚN PARÁMETROS ---
+    num_puntos = 100
+    x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
+
+    y_rel_vals = []
+    y_proyectil_vals = []
+    y_ajuste_vals = []
+
+    elevacion_pico = max(abs(tamano) * 0.35, 1.5)
+
+    for i in range(num_puntos):
+        frac = i / (num_puntos - 1)
+        dist_m_actual = dist_m * frac
+
+        desv_actual = tamano * (frac ** 1.35)
+        y_rel_vals.append(desv_actual)
+
+        trayectoria_actual = (
+            -altura_mira * (1.0 - frac)
+            + 4.0 * elevacion_pico * frac * (1.0 - frac)
+            + tamano * (frac ** 1.2)
+        )
+        y_proyectil_vals.append(trayectoria_actual)
+
+        ajuste_unidad_tam = (dist_m_actual * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
+        y_ajuste_vals.append(desv_actual - ajuste_unidad_tam)
+
+    max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
+    min_y = min([-altura_mira] + y_proyectil_vals + y_ajuste_vals + [-1.0])
+
+    grafica_placeholder = st.empty()
+
+    if simular:
+        pasos = 35
+        for paso in range(1, pasos + 1):
+            idx_actual = min(int((paso / pasos) * (num_puntos - 1)), num_puntos - 1)
+            fig_anim = construir_figura(
+                x_vals[: idx_actual + 1],
+                y_proyectil_vals[: idx_actual + 1],
+                x_vals[idx_actual],
+                y_proyectil_vals[idx_actual],
+                max_y,
+                min_y
+            )
+            grafica_placeholder.plotly_chart(
+                fig_anim,
+                use_container_width=True,
+                config={"displayModeBar": False},
+                key=f"grafica_anim_{paso}"
+            )
+            time.sleep(0.03)
+    else:
+        fig_estatica = construir_figura(
+            x_vals,
+            y_proyectil_vals,
+            x_vals[-1],
+            y_proyectil_vals[-1],
+            max_y,
+            min_y
+        )
+        grafica_placeholder.plotly_chart(
+            fig_estatica,
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key="grafica_estatica"
+        )
 
     # --- 2. RESULTADOS DEBAJO DE LA GRÁFICA ---
     r_col1, r_col2, r_col3 = st.columns(3)
