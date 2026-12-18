@@ -507,7 +507,7 @@ with col_main:
             )
             st.caption(f"{t['clics_exacto']} {clics:.2f}")
 
-    # --- SECCIÓN INDEPENDIENTE: SIMULACIÓN ANIMADA DE 120 FRAMES ---
+  # --- SECCIÓN INDEPENDIENTE: SIMULACIÓN ANIMADA DE 120 FRAMES ---
     st.divider()
     with st.container(border=True):
         col_sim_txt, col_sim_btn = st.columns([4, 1])
@@ -522,7 +522,7 @@ with col_main:
                 use_container_width=True
             )
 
-       sim_placeholder = st.empty()
+        sim_placeholder = st.empty()
         total_frames = 120
 
         if simular:
