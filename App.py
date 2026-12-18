@@ -73,17 +73,24 @@ st.markdown("""
 # --- DICCIONARIO DE TRADUCCIONES ---
 TEXTOS = {
     "Español": {
+        "idioma_label": "Idioma / Language",
+        "idioma_help": "Selecciona el idioma de la interfaz y las descripciones.",
         "titulo": "Calculadora de Precisión MOA y MRAD",
         "subtitulo": "Cálculo trigonométrico exacto y simulación de trayectoria.",
         "panel_entrada": "Parámetros",
         "panel_resultados": "Resultados y Ajuste",
         "unidad_dist": "Unidad de distancia",
+        "unidad_dist_help": "Elige si la distancia al objetivo se mide en metros (m) o yardas (yd).",
         "unidades_dist_opciones": ["Metros (m)", "Yardas (yd)"],
         "distancia": "Distancia al objetivo",
+        "distancia_help": "Distancia en línea recta desde el punto de disparo hasta el objetivo.",
         "unidad_tam": "Unidad de desviación",
+        "unidad_tam_help": "Unidad de medida usada para la desviación del impacto o el tamaño del objetivo.",
         "unidades_tam_opciones": ["Centímetros (cm)", "Milímetros (mm)", "Pulgadas (in)"],
         "tamano": "Desviación o tamaño",
+        "tamano_help": "Separación entre el punto de impacto y el punto de mira, o tamaño total del objetivo/grupo.",
         "torreta": "Valor por clic",
+        "torreta_help": "Cuánto cambia el punto de impacto en la mira por cada clic de la torreta.",
         "torreta_opciones": [
             "0.1 MRAD (1 cm a 100 m)",
             "0.05 MRAD (0.5 cm a 100 m)",
@@ -108,17 +115,24 @@ TEXTOS = {
         "punto_impacto": "Impacto"
     },
     "English": {
+        "idioma_label": "Idioma / Language",
+        "idioma_help": "Select the language for the interface and parameter descriptions.",
         "titulo": "MOA & MRAD Precision Calculator",
         "subtitulo": "Exact trigonometric calculation and trajectory simulation.",
         "panel_entrada": "Parameters",
         "panel_resultados": "Results & Adjustment",
         "unidad_dist": "Distance unit",
+        "unidad_dist_help": "Choose whether target distance is measured in meters (m) or yards (yd).",
         "unidades_dist_opciones": ["Meters (m)", "Yards (yd)"],
         "distancia": "Target distance",
+        "distancia_help": "Straight-line distance from the firing position to the target.",
         "unidad_tam": "Offset unit",
+        "unidad_tam_help": "Unit of measurement used for impact offset or target/group size.",
         "unidades_tam_opciones": ["Centimeters (cm)", "Millimeters (mm)", "Inches (in)"],
         "tamano": "Impact offset or size",
+        "tamano_help": "Distance between the point of impact and point of aim, or the target/group size.",
         "torreta": "Turret click value",
+        "torreta_help": "How much the point of impact shifts per single click of your scope turret.",
         "torreta_opciones": [
             "0.1 MRAD (1 cm at 100 m)",
             "0.05 MRAD (0.5 cm at 100 m)",
@@ -149,7 +163,14 @@ col_param, col_main = st.columns([1, 4], gap="large")
 
 with col_param:
     with st.container(border=True):
-        idioma = st.selectbox("Idioma / Language", ["Español", "English"])
+        idioma_previo = st.session_state.get("idioma", "Español")
+        t_init = TEXTOS[idioma_previo]
+        idioma = st.selectbox(
+            t_init["idioma_label"],
+            ["Español", "English"],
+            key="idioma",
+            help=t_init["idioma_help"]
+        )
         t = TEXTOS[idioma]
         
         st.divider()
@@ -158,31 +179,36 @@ with col_param:
         idx_dist = st.selectbox(
             t["unidad_dist"],
             range(len(t["unidades_dist_opciones"])),
-            format_func=lambda x: t["unidades_dist_opciones"][x]
+            format_func=lambda x: t["unidades_dist_opciones"][x],
+            help=t["unidad_dist_help"]
         )
         distancia = st.number_input(
             t["distancia"],
             min_value=1.0,
             value=100.0,
-            step=10.0
+            step=10.0,
+            help=t["distancia_help"]
         )
 
         idx_tam = st.selectbox(
             t["unidad_tam"],
             range(len(t["unidades_tam_opciones"])),
-            format_func=lambda x: t["unidades_tam_opciones"][x]
+            format_func=lambda x: t["unidades_tam_opciones"][x],
+            help=t["unidad_tam_help"]
         )
         tamano = st.number_input(
             t["tamano"],
             min_value=0.0,
             value=10.0,
-            step=0.5
+            step=0.5,
+            help=t["tamano_help"]
         )
 
         idx_torreta = st.selectbox(
             t["torreta"],
             range(len(t["torreta_opciones"])),
-            format_func=lambda x: t["torreta_opciones"][x]
+            format_func=lambda x: t["torreta_opciones"][x],
+            help=t["torreta_help"]
         )
 
 # --- LÓGICA DE CÁLCULO ---
@@ -304,3 +330,8 @@ with col_main:
                 value=f"{round(clics)} {t['clics_unidad']}"
             )
             st.caption(f"{t['clics_exacto']} {clics:.2f}")
+```[cite: 1]
+
+### Cambios realizados:
+* Se añadieron las claves `*_help` en `TEXTOS["Español"]` y `TEXTOS["English"]` para cada parámetro de entrada[cite: 1].
+* Se pasó `help=...` a los controles de **Idioma**, **Unidad de distancia**, **Distancia al objetivo**, **Unidad de desviación**, **Desviación o tamaño** y **Valor por clic**, para que Streamlit muestre automáticamente el ícono `?` y su explicación en el idioma seleccionado[cite: 1].
