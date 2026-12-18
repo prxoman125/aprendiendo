@@ -311,14 +311,14 @@ with col_main:
         line=dict(color="#38bdf8", width=2.4, shape="spline")
     ))
 
-    # Línea 3: Desviación relativa / ajuste por clic
+    # Línea 3: Desviación relativa
     fig.add_trace(go.Scatter(
         x=x_vals,
         y=y_rel_vals,
         mode="lines",
         name=t["trayectoria_relativa"],
         line=dict(color="#ffffff", width=2.2, shape="spline"),
-        fill="toexty",
+        fill="tonexty",
         fillcolor="rgba(255, 255, 255, 0.03)"
     ))
 
