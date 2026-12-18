@@ -18,7 +18,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CSS PARA ESTILOS, MODO OSCURO, COLUMNAS CON SCROLL INDEPENDIENTE Y BOTONES ---
+# --- CSS PARA ESTILOS, MODO OSCURO Y BOTONES ---
 st.markdown("""
     <style>
         /* Ocultar barra superior nativa de Streamlit por completo */
@@ -79,7 +79,6 @@ TEXTOS = {
         "titulo": "Calculadora de Precisión MOA y MRAD",
         "subtitulo": "Cálculo trigonométrico exacto y simulación de trayectoria.",
         "panel_entrada": "Parámetros",
-        "panel_resultados": "Resultados y Ajuste",
         "unidad_dist": "Unidad de distancia",
         "unidad_dist_help": "Elige si la distancia al objetivo se mide en metros (m) o yardas (yd).",
         "unidades_dist_opciones": ["Metros (m)", "Yardas (yd)"],
@@ -106,12 +105,8 @@ TEXTOS = {
         "equiv_mrad": "1 MRAD =",
         "equiv_moa": "1 MOA =",
         "clics_titulo": "Ajuste de Torreta",
-        "clics_texto": "Corrección requerida:",
         "clics_unidad": "clics",
         "clics_exacto": "Exacto:",
-        "grafica_titulo": "Gráfica de Referencia",
-        "sim_titulo": "Simulación Animada de Trayectoria",
-        "sim_subtitulo": "Visualiza el recorrido del proyectil por separado sin afectar la gráfica principal.",
         "eje_x": "Distancia",
         "eje_y": "Desviación",
         "linea_mira": "Línea de mira",
@@ -121,8 +116,13 @@ TEXTOS = {
         "proyectil_movil": "Proyectil en movimiento",
         "punto_origen": "Origen",
         "punto_impacto": "Impacto",
-        "boton_simular": "Iniciar simulación",
-        "boton_simular_help": "Anima el recorrido del proyectil con 120 frames en esta sección."
+        "ir_simulacion": "Ir a simulación",
+        "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
+        "volver_principal": "Volver a parámetros",
+        "sim_titulo": "Simulación de Trayectoria",
+        "sim_subtitulo": "Vista dedicada a la animación del proyectil con los valores calculados.",
+        "boton_simular": "Reproducir animación",
+        "boton_simular_help": "Inicia la animación del proyectil en la gráfica inferior."
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -130,7 +130,6 @@ TEXTOS = {
         "titulo": "MOA & MRAD Precision Calculator",
         "subtitulo": "Exact trigonometric calculation and trajectory simulation.",
         "panel_entrada": "Parameters",
-        "panel_resultados": "Results & Adjustment",
         "unidad_dist": "Distance unit",
         "unidad_dist_help": "Choose whether target distance is measured in meters (m) or yards (yd).",
         "unidades_dist_opciones": ["Meters (m)", "Yards (yd)"],
@@ -157,12 +156,8 @@ TEXTOS = {
         "equiv_mrad": "1 MRAD =",
         "equiv_moa": "1 MOA =",
         "clics_titulo": "Turret Adjustment",
-        "clics_texto": "Required correction:",
         "clics_unidad": "clicks",
         "clics_exacto": "Exact:",
-        "grafica_titulo": "Reference Chart",
-        "sim_titulo": "Animated Trajectory Simulation",
-        "sim_subtitulo": "View the projectile movement separately without cluttering the main chart.",
         "eje_x": "Distance",
         "eje_y": "Offset",
         "linea_mira": "Line of sight",
@@ -172,71 +167,115 @@ TEXTOS = {
         "proyectil_movil": "Moving projectile",
         "punto_origen": "Origin",
         "punto_impacto": "Impact",
-        "boton_simular": "Start simulation",
-        "boton_simular_help": "Animates the projectile traveling across 120 frames in this section."
+        "ir_simulacion": "Go to simulation",
+        "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
+        "volver_principal": "Back to parameters",
+        "sim_titulo": "Trajectory Simulation",
+        "sim_subtitulo": "Dedicated view for the projectile animation using the calculated values.",
+        "boton_simular": "Play animation",
+        "boton_simular_help": "Starts the projectile animation in the chart below."
     }
 }
 
-# --- DISEÑO DE DOS COLUMNAS FIJAS ---
-col_param, col_main = st.columns([1, 4], gap="large")
+# --- ESTADO PERSISTENTE DE PÁGINA Y PARÁMETROS ---
+if "pagina" not in st.session_state:
+    st.session_state["pagina"] = "principal"
+if "idioma" not in st.session_state:
+    st.session_state["idioma"] = "Español"
+if "idx_dist" not in st.session_state:
+    st.session_state["idx_dist"] = 0
+if "distancia" not in st.session_state:
+    st.session_state["distancia"] = 100.0
+if "idx_tam" not in st.session_state:
+    st.session_state["idx_tam"] = 0
+if "tamano" not in st.session_state:
+    st.session_state["tamano"] = 10.0
+if "altura_mira" not in st.session_state:
+    st.session_state["altura_mira"] = 0.0
+if "idx_torreta" not in st.session_state:
+    st.session_state["idx_torreta"] = 0
 
-with col_param:
-    with st.container(border=True):
-        idioma_previo = st.session_state.get("idioma", "Español")
-        t_init = TEXTOS[idioma_previo]
-        idioma = st.selectbox(
-            t_init["idioma_label"],
-            ["Español", "English"],
-            key="idioma",
-            help=t_init["idioma_help"]
-        )
-        t = TEXTOS[idioma]
+idioma = st.session_state["idioma"]
+t = TEXTOS[idioma]
 
-        st.divider()
-        st.header(t["panel_entrada"])
+# --- LECTURA DE PARÁMETROS EN VISTA PRINCIPAL ---
+if st.session_state["pagina"] == "principal":
+    col_param, col_main = st.columns([1, 4], gap="large")
 
-        idx_dist = st.selectbox(
-            t["unidad_dist"],
-            range(len(t["unidades_dist_opciones"])),
-            format_func=lambda x: t["unidades_dist_opciones"][x],
-            help=t["unidad_dist_help"]
-        )
-        distancia = st.number_input(
-            t["distancia"],
-            min_value=1.0,
-            value=100.0,
-            step=10.0,
-            help=t["distancia_help"]
-        )
+    with col_param:
+        with st.container(border=True):
+            idioma = st.selectbox(
+                t["idioma_label"],
+                ["Español", "English"],
+                index=0 if st.session_state["idioma"] == "Español" else 1,
+                help=t["idioma_help"]
+            )
+            st.session_state["idioma"] = idioma
+            t = TEXTOS[idioma]
 
-        idx_tam = st.selectbox(
-            t["unidad_tam"],
-            range(len(t["unidades_tam_opciones"])),
-            format_func=lambda x: t["unidades_tam_opciones"][x],
-            help=t["unidad_tam_help"]
-        )
-        tamano = st.number_input(
-            t["tamano"],
-            min_value=0.0,
-            value=10.0,
-            step=0.5,
-            help=t["tamano_help"]
-        )
+            st.divider()
+            st.header(t["panel_entrada"])
 
-        altura_mira = st.number_input(
-            t["altura_mira"],
-            min_value=0.0,
-            value=0.0,
-            step=0.5,
-            help=t["altura_mira_help"]
-        )
+            idx_dist = st.selectbox(
+                t["unidad_dist"],
+                range(len(t["unidades_dist_opciones"])),
+                index=st.session_state["idx_dist"],
+                format_func=lambda x: t["unidades_dist_opciones"][x],
+                help=t["unidad_dist_help"]
+            )
+            st.session_state["idx_dist"] = idx_dist
 
-        idx_torreta = st.selectbox(
-            t["torreta"],
-            range(len(t["torreta_opciones"])),
-            format_func=lambda x: t["torreta_opciones"][x],
-            help=t["torreta_help"]
-        )
+            distancia = st.number_input(
+                t["distancia"],
+                min_value=1.0,
+                value=float(st.session_state["distancia"]),
+                step=10.0,
+                help=t["distancia_help"]
+            )
+            st.session_state["distancia"] = distancia
+
+            idx_tam = st.selectbox(
+                t["unidad_tam"],
+                range(len(t["unidades_tam_opciones"])),
+                index=st.session_state["idx_tam"],
+                format_func=lambda x: t["unidades_tam_opciones"][x],
+                help=t["unidad_tam_help"]
+            )
+            st.session_state["idx_tam"] = idx_tam
+
+            tamano = st.number_input(
+                t["tamano"],
+                min_value=0.0,
+                value=float(st.session_state["tamano"]),
+                step=0.5,
+                help=t["tamano_help"]
+            )
+            st.session_state["tamano"] = tamano
+
+            altura_mira = st.number_input(
+                t["altura_mira"],
+                min_value=0.0,
+                value=float(st.session_state["altura_mira"]),
+                step=0.5,
+                help=t["altura_mira_help"]
+            )
+            st.session_state["altura_mira"] = altura_mira
+
+            idx_torreta = st.selectbox(
+                t["torreta"],
+                range(len(t["torreta_opciones"])),
+                index=st.session_state["idx_torreta"],
+                format_func=lambda x: t["torreta_opciones"][x],
+                help=t["torreta_help"]
+            )
+            st.session_state["idx_torreta"] = idx_torreta
+else:
+    idx_dist = st.session_state["idx_dist"]
+    distancia = st.session_state["distancia"]
+    idx_tam = st.session_state["idx_tam"]
+    tamano = st.session_state["tamano"]
+    altura_mira = st.session_state["altura_mira"]
+    idx_torreta = st.session_state["idx_torreta"]
 
 # --- LÓGICA DE CÁLCULO ---
 dist_m = distancia if idx_dist == 0 else distancia * 0.9144
@@ -282,8 +321,8 @@ else:
     clics = moa_exacto / 0.50
     angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
 
-# --- CÁLCULO DE SERIES DE ALTA RESOLUCIÓN ---
-num_puntos = 240
+# --- CÁLCULO DE SERIES ---
+num_puntos = 200
 x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
 y_rel_vals = []
 y_proyectil_vals = []
@@ -312,7 +351,7 @@ max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
 min_y = min([-altura_mira] + y_proyectil_vals + y_ajuste_vals + [-1.0])
 
 
-def aplicar_estilo_ejes(fig, altura=290):
+def aplicar_estilo_ejes(fig, altura=300):
     rango_y = max(max_y - min_y, 2.0)
     margen_inf = min_y - rango_y * 0.2
     margen_sup = max_y + rango_y * 0.25
@@ -426,7 +465,7 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         y=y_proyectil_vals,
         mode="lines",
         name=t["trayectoria_proyectil"],
-        line=dict(color="rgba(56, 189, 248, 0.25)", width=1.6, shape="spline")
+        line=dict(color="rgba(56, 189, 248, 0.25)", width=1.8, shape="spline")
     ))
 
     fig.add_trace(go.Scatter(
@@ -434,7 +473,7 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         y=y_proy if len(y_proy) > 0 else [None],
         mode="lines",
         name=t["proyectil_movil"],
-        line=dict(color="#facc15", width=3.0)
+        line=dict(color="#facc15", width=3.2)
     ))
 
     fig.add_trace(go.Scatter(
@@ -443,7 +482,7 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         mode="markers",
         name=t["proyectil_movil"],
         marker=dict(
-            size=12,
+            size=13,
             color="#facc15",
             symbol="circle",
             line=dict(width=2, color="#000000")
@@ -457,107 +496,124 @@ def construir_grafica_simulacion(x_proy, y_proy, x_bala, y_bala):
         mode="markers",
         name=t["punto_impacto"],
         marker=dict(
-            size=[7, 12],
+            size=[8, 13],
             color=["#666666", "#ffffff"],
             symbol=["circle", "x-thin"],
-            line=dict(width=2, color="#ffffff")
+            line=dict(width=2.5, color="#ffffff")
         ),
         showlegend=False
     ))
 
-    return aplicar_estilo_ejes(fig, altura=250)
+    return aplicar_estilo_ejes(fig, altura=360)
 
 
-with col_main:
-    # --- PANEL PRINCIPAL (LIMPIO, SIN ANIMACIÓN) ---
-    st.title(t["titulo"])
-    st.caption(t["subtitulo"])
-
-    st.plotly_chart(
-        construir_grafica_principal(),
-        use_container_width=True,
-        config={"displayModeBar": False},
-        key="grafica_principal"
-    )
-
-    # --- RESULTADOS DEBAJO DE LA GRÁFICA PRINCIPAL ---
-    r_col1, r_col2, r_col3 = st.columns(3)
-
-    with r_col1:
-        with st.container(border=True):
-            st.metric(
-                label=t["mrad_label"],
-                value=f"{mrad_exacto:.3f} MRAD"
-            )
-            st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
-
-    with r_col2:
-        with st.container(border=True):
-            st.metric(
-                label=t["moa_label"],
-                value=f"{moa_exacto:.3f} MOA"
-            )
-            st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
-
-    with r_col3:
-        with st.container(border=True):
-            st.metric(
-                label=t["clics_titulo"],
-                value=f"{round(clics)} {t['clics_unidad']}"
-            )
-            st.caption(f"{t['clics_exacto']} {clics:.2f}")
-
-  # --- SECCIÓN INDEPENDIENTE: SIMULACIÓN ANIMADA DE 120 FRAMES ---
-    st.divider()
-    with st.container(border=True):
-        col_sim_txt, col_sim_btn = st.columns([4, 1])
-        with col_sim_txt:
-            st.subheader(t["sim_titulo"])
-            st.caption(t["sim_subtitulo"])
-        with col_sim_btn:
+# =========================================================
+# PÁGINA 1: PRINCIPAL (SIN ANIMACIÓN)
+# =========================================================
+if st.session_state["pagina"] == "principal":
+    with col_main:
+        col_titulo, col_ir_sim = st.columns([4, 1])
+        with col_titulo:
+            st.title(t["titulo"])
+            st.caption(t["subtitulo"])
+        with col_ir_sim:
             st.write("")
-            simular = st.button(
-                t["boton_simular"],
-                help=t["boton_simular_help"],
+            if st.button(
+                t["ir_simulacion"],
+                help=t["ir_simulacion_help"],
                 use_container_width=True
-            )
+            ):
+                st.session_state["pagina"] = "simulacion"
+                st.rerun()
 
-        sim_placeholder = st.empty()
-        total_frames = 120
+        st.plotly_chart(
+            construir_grafica_principal(),
+            use_container_width=True,
+            config={"displayModeBar": False},
+            key="grafica_principal"
+        )
 
-        if simular:
-            for frame_idx in range(1, total_frames + 1):
-                t_norm = frame_idx / total_frames
-                ease = (
-                    2 * t_norm * t_norm
-                    if t_norm < 0.5
-                    else 1 - ((-2 * t_norm + 2) ** 2) / 2
+        r_col1, r_col2, r_col3 = st.columns(3)
+
+        with r_col1:
+            with st.container(border=True):
+                st.metric(
+                    label=t["mrad_label"],
+                    value=f"{mrad_exacto:.3f} MRAD"
                 )
-                idx_actual = min(int(ease * (num_puntos - 1)), num_puntos - 1)
+                st.caption(f"{t['equiv_mrad']} {valor_1_mrad_cm:.2f} cm")
 
-                fig_anim = construir_grafica_simulacion(
+        with r_col2:
+            with st.container(border=True):
+                st.metric(
+                    label=t["moa_label"],
+                    value=f"{moa_exacto:.3f} MOA"
+                )
+                st.caption(f"{t['equiv_moa']} {valor_1_moa_cm:.2f} cm")
+
+        with r_col3:
+            with st.container(border=True):
+                st.metric(
+                    label=t["clics_titulo"],
+                    value=f"{round(clics)} {t['clics_unidad']}"
+                )
+                st.caption(f"{t['clics_exacto']} {clics:.2f}")
+
+
+# =========================================================
+# PÁGINA 2: SIMULACIÓN DEDICADA (SIN PARÁMETROS)
+# =========================================================
+else:
+    col_enc, col_b1, col_b2 = st.columns([3, 1, 1])
+    with col_enc:
+        st.title(t["sim_titulo"])
+        st.caption(t["sim_subtitulo"])
+    with col_b1:
+        st.write("")
+        if st.button(t["volver_principal"], use_container_width=True):
+            st.session_state["pagina"] = "principal"
+            st.rerun()
+    with col_b2:
+        st.write("")
+        reproducir = st.button(
+            t["boton_simular"],
+            help=t["boton_simular_help"],
+            use_container_width=True
+        )
+
+    with st.container(border=True):
+        zona_animacion = st.empty()
+        pasos = 90
+
+        if reproducir:
+            for paso in range(1, pasos + 1):
+                frac_anim = paso / pasos
+                idx_actual = min(int(frac_anim * (num_puntos - 1)), num_puntos - 1)
+                fig_frame = construir_grafica_simulacion(
                     x_vals[: idx_actual + 1],
                     y_proyectil_vals[: idx_actual + 1],
                     x_vals[idx_actual],
                     y_proyectil_vals[idx_actual]
                 )
-                sim_placeholder.plotly_chart(
-                    fig_anim,
+                with zona_animacion.container():
+                    st.plotly_chart(
+                        fig_frame,
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                        key=f"anim_step_{paso}"
+                    )
+                time.sleep(0.015)
+        else:
+            fig_base = construir_grafica_simulacion(
+                x_vals,
+                y_proyectil_vals,
+                x_vals[-1],
+                y_proyectil_vals[-1]
+            )
+            with zona_animacion.container():
+                st.plotly_chart(
+                    fig_base,
                     use_container_width=True,
                     config={"displayModeBar": False},
-                    key=f"grafica_sim_frame_{frame_idx}"
+                    key="anim_base"
                 )
-                time.sleep(0.012)
-        else:
-            fig_sim_inicial = construir_grafica_simulacion(
-                [],
-                [],
-                x_vals[0],
-                y_proyectil_vals[0]
-            )
-            sim_placeholder.plotly_chart(
-                fig_sim_inicial,
-                use_container_width=True,
-                config={"displayModeBar": False},
-                key="grafica_sim_inicial"
-            )
