@@ -1257,11 +1257,10 @@ def render_buscador_ia_superior(d: dict):
 
 
 def render_simulacion_instantanea_html(d):
-    """Renderiza vista de perfil + vista superior con cámara lenta, narración en tiempo real y 3 tarjetas."""
+    """Renderiza vista de perfil + vista superior con cámara lenta, narración en tiempo real y marca roja de cruce."""
     t = d["t"]
     es = (d["idioma"] == "Español")
 
-    # Convertir altitud vertical (y) a cm o in para la narración en tiempo real
     if d["unidad_tam_corta"] == "in":
         y_narr_vals = d["y_proyectil_vals"]
         z_narr_vals = d["z_aire_vals"]
@@ -1430,6 +1429,7 @@ def render_simulacion_instantanea_html(d):
           <div class="legend-item"><span class="swatch" style="border-top:1.5px dashed #4a4a55;"></span>{t["linea_mira"]}</div>
           <div class="legend-item"><span class="swatch" style="background:rgba(56,189,248,0.45);"></span>{t["trayectoria_proyectil"]}</div>
           <div class="legend-item"><span class="swatch" style="background:#facc15;"></span>{t["proyectil_movil"]}</div>
+          <div class="legend-item"><span class="swatch" style="background:#ef4444; height:3px;"></span>{"Cruce / Coincidencia" if es else "Cross / Match"}</div>
           <div class="legend-item"><span class="target-dot"></span>{t["objetivo_label"]} ({d["moa_exacto"]:.2f} MOA / {d["mrad_exacto"]:.2f} MRAD)</div>
         </div>
 
@@ -1487,6 +1487,65 @@ def render_simulacion_instantanea_html(d):
         const normalDurationMs = 1800;
         const slowDurationMs = 3600;
 
+        // Detecta puntos donde ambas gráficas coinciden en valor o se cruzan en el mismo tramo horizontal
+        function findSharedCrossings() {{
+          const crossings = [];
+          const n = Math.min(D.yVals.length, D.zVals.length);
+          const spanY = Math.max(D.maxY - D.minY, 1.0);
+          const spanZ = Math.max(D.maxZ - D.minZ, 1.0);
+          const tolNorm = 0.035;
+
+          for (let i = 0; i < n; i++) {{
+            const diffNorm = Math.abs(D.yVals[i] - D.zVals[i]) / Math.max(spanY, spanZ);
+            if (diffNorm <= tolNorm) {{
+              crossings.push({{
+                idx: i,
+                x: D.xVals[i],
+                y: D.yVals[i],
+                z: D.zVals[i]
+              }});
+            }} else if (i > 0) {{
+              const prevDiff = D.yVals[i - 1] - D.zVals[i - 1];
+              const currDiff = D.yVals[i] - D.zVals[i];
+              if ((prevDiff <= 0 && currDiff >= 0) || (prevDiff >= 0 && currDiff <= 0)) {{
+                const denom = (currDiff - prevDiff);
+                const tFrac = Math.abs(denom) > 1e-9 ? Math.min(1, Math.max(0, -prevDiff / denom)) : 0.5;
+                const xC = D.xVals[i - 1] + (D.xVals[i] - D.xVals[i - 1]) * tFrac;
+                const yC = D.yVals[i - 1] + (D.yVals[i] - D.yVals[i - 1]) * tFrac;
+                const zC = D.zVals[i - 1] + (D.zVals[i] - D.zVals[i - 1]) * tFrac;
+                crossings.push({{
+                  idx: i,
+                  x: xC,
+                  y: yC,
+                  z: zC
+                }});
+              }}
+            }}
+          }}
+
+          // Siempre incluir el punto final de llegada al objetivo como punto común de llegada
+          const lastIdx = n - 1;
+          crossings.push({{
+            idx: lastIdx,
+            x: D.xVals[lastIdx],
+            y: D.yVals[lastIdx],
+            z: D.zVals[lastIdx]
+          }});
+
+          // Consolidar cruces cercanos en x
+          const filtered = [];
+          const minGapX = Math.max(D.distancia * 0.04, 0.5);
+          for (const c of crossings) {{
+            const last = filtered[filtered.length - 1];
+            if (!last || Math.abs(c.x - last.x) >= minGapX) {{
+              filtered.push(c);
+            }}
+          }}
+          return filtered;
+        }}
+
+        const sharedCrossings = findSharedCrossings();
+
         function setupCanvas(canvas) {{
           const rect = canvas.getBoundingClientRect();
           const dpr = window.devicePixelRatio || 1;
@@ -1521,7 +1580,7 @@ def render_simulacion_instantanea_html(d):
           ctx.restore();
         }}
 
-        function drawSingleView(ctx, w, h, seriesVals, minVal, maxVal, yAxisLabel, originVal, targetVal, targetBadge) {{
+        function drawSingleView(ctx, w, h, seriesVals, minVal, maxVal, yAxisLabel, originVal, targetVal, targetBadge, crossSeriesVals) {{
           ctx.clearRect(0, 0, w, h);
 
           const padL = 52, padR = 20, padT = 14, padB = 38;
@@ -1590,6 +1649,26 @@ def render_simulacion_instantanea_html(d):
           }}
           ctx.stroke();
 
+          // Marcar con línea roja los puntos donde ambas gráficas coinciden o se cruzan
+          for (const c of sharedCrossings) {{
+            const cx = mapX(c.x);
+            const valAtCross = crossSeriesVals[c.idx] !== undefined ? crossSeriesVals[c.idx] : targetVal;
+            const cy = mapV(valAtCross);
+            ctx.save();
+            ctx.strokeStyle = "#ef4444";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(cx, padT);
+            ctx.lineTo(cx, padT + plotH);
+            ctx.stroke();
+
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }}
+
           const maxIdx = D.xVals.length - 1;
           const exactIdx = progress * maxIdx;
           const idx = Math.floor(exactIdx);
@@ -1644,18 +1723,24 @@ def render_simulacion_instantanea_html(d):
             ? (D.isEs ? "Cámara lenta (0.5x)" : "Slow motion (0.5x)")
             : (D.isEs ? "Velocidad normal (1.0x)" : "Normal speed (1.0x)");
 
+          const cruceInfo = sharedCrossings.length > 0
+            ? (D.isEs
+                ? ` · Línea roja en cruce/llegada: ${{sharedCrossings.map(c => c.x.toFixed(1) + " " + D.uDist).join(", ")}}`
+                : ` · Red line at cross/arrival: ${{sharedCrossings.map(c => c.x.toFixed(1) + " " + D.uDist).join(", ")}}`)
+            : "";
+
           if (D.isEs) {{
             const posRel = currYNarr >= 0 ? "encima de la línea de mira" : "debajo de la línea de mira";
             narrationText.innerHTML =
               `<strong>Narración en tiempo real [${{modoVel}}]:</strong> El proyectil ha recorrido horizontalmente ` +
               `<strong>${{currX.toFixed(1)}} ${{D.uDist}}</strong> de ${{D.distancia}} ${{D.uDist}} y su altitud/desviación vertical es de ` +
-              `<strong>${{currYNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong> (${{posRel}}), con deriva lateral de <strong>${{currZNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong>.`;
+              `<strong>${{currYNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong> (${{posRel}}), con deriva lateral de <strong>${{currZNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong>${{cruceInfo}}.`;
           }} else {{
             const posRel = currYNarr >= 0 ? "above line of sight" : "below line of sight";
             narrationText.innerHTML =
               `<strong>Real-time narration [${{modoVel}}]:</strong> Projectile has traveled horizontally ` +
               `<strong>${{currX.toFixed(1)}} ${{D.uDist}}</strong> of ${{D.distancia}} ${{D.uDist}} and its vertical altitude/offset is ` +
-              `<strong>${{currYNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong> (${{posRel}}), with lateral drift of <strong>${{currZNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong>.`;
+              `<strong>${{currYNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong> (${{posRel}}), with lateral drift of <strong>${{currZNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong>${{cruceInfo}}.`;
           }}
         }}
 
@@ -1663,8 +1748,8 @@ def render_simulacion_instantanea_html(d):
           const s = setupCanvas(sideCanvas);
           const tView = setupCanvas(topCanvas);
           const badge = `${{D.moaFinal}} MOA / ${{D.mradFinal}} MRAD`;
-          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.yFinal, badge);
-          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.zFinal, D.lblObj);
+          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.yFinal, badge, D.yVals);
+          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.zFinal, D.lblObj, D.zVals);
           progText.textContent = `${{Math.round(progress * 100)}}%`;
           updateNarration();
         }}
