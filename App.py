@@ -448,6 +448,10 @@ defaults = {
     "flotante_superior": False,
     "flotante_sim_perfil": False,
     "flotante_sim_superior": False,
+    "bot_minimizado": False,
+    "bot_voz_activa": True,
+    "bot_estado": "locked",
+    "bot_focus_chat": False,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -1308,6 +1312,282 @@ def aplicar_sugerencia_ia():
     for clave, valor in sug.items():
         st.session_state[clave] = valor
     st.session_state["ai_aviso_aplicado"] = TEXTOS[st.session_state["idioma"]]["ai_applied_msg"]
+    st.session_state["bot_estado"] = "locked"
+
+
+def generar_resumen_robot(d: dict) -> str:
+    """Genera un resumen corto en lenguaje natural sincronizado con los resultados activos."""
+    clics_e = round(d["clics_elev_sel"])
+    clics_d = round(d["clics_deriva_sel"])
+    if d["idioma"] == "Español":
+        return (
+            f"Objetivo fijado a {d['distancia']:g} {d['unidad_dist_corta']}: "
+            f"gira {clics_e} clics {d['dir_elev_real']} y {clics_d} {d['dir_deriva_real']} "
+            f"({d['y_final_u']:.1f} / {d['z_final_u']:.1f} {d['unidad_tam_corta']})."
+        )
+    return (
+        f"Target locked at {d['distancia']:g} {d['unidad_dist_corta']}: "
+        f"dial {clics_e} clicks {d['dir_elev_real']} and {clics_d} {d['dir_deriva_real']} "
+        f"({d['y_final_u']:.1f} / {d['z_final_u']:.1f} {d['unidad_tam_corta']})."
+    )
+
+
+def toggle_bot_minimizado():
+    st.session_state["bot_minimizado"] = not st.session_state.get("bot_minimizado", False)
+
+
+def toggle_bot_voz():
+    st.session_state["bot_voz_activa"] = not st.session_state.get("bot_voz_activa", True)
+
+
+def activar_copiloto_desde_bot():
+    st.session_state["bot_minimizado"] = False
+    st.session_state["bot_focus_chat"] = True
+    if not st.session_state.get("ai_respuesta"):
+        d_actual = obtener_calculos()
+        resp, sug = responder_asistente_avanzado("Resumen del cálculo actual", d_actual)
+        st.session_state["ai_respuesta"] = resp
+        st.session_state["ai_sugerencia_params"] = sug if sug else None
+        st.session_state["bot_estado"] = "locked"
+
+
+def render_robot_spotter_flotante(d: dict):
+    """Renderiza un dron/robot táctico spotter flotante en SVG + CSS conectado al Copiloto y resultados."""
+    resumen_corto = generar_resumen_robot(d)
+    estado = st.session_state.get("bot_estado", "locked")
+    if st.session_state.get("ai_respuesta") and estado not in ("thinking", "locked"):
+        estado = "locked"
+
+    minimizado = bool(st.session_state.get("bot_minimizado", False))
+    voz_activa = bool(st.session_state.get("bot_voz_activa", True))
+    es = (d["idioma"] == "Español")
+
+    firma_calc = (
+        f"{d['distancia']}|{d['cero_dist']}|{d['velocidad_ref']}|{d['bc']}|"
+        f"{d['viento_vel']}|{d['viento_ang']}|{d['angulo_tiro']}|{round(d['y_final_u'], 2)}|{round(d['z_final_u'], 2)}"
+    )
+
+    payload = {
+        "speechText": resumen_corto,
+        "voiceEnabled": voz_activa,
+        "state": estado,
+        "sig": firma_calc,
+        "isEs": es,
+    }
+    data_json = json.dumps(payload)
+
+    with st.container(border=True):
+        c_hdr, c_min, c_voz, c_chat = st.columns([4.8, 1.5, 1.5, 2.2], gap="small")
+        with c_hdr:
+            st.caption(
+                f"**{'Dron Spotter Táctico IA' if es else 'Tactical Spotter Drone AI'}** · "
+                f"{'Estado: Objetivo fijado' if estado == 'locked' else ('Estado: Calculando' if estado == 'thinking' else 'Estado: En espera')}"
+            )
+        with c_min:
+            st.button(
+                "🗖 Expandir" if minimizado else "🗕 Minimizar",
+                key="btn_bot_min",
+                use_container_width=True,
+                on_click=toggle_bot_minimizado
+            )
+        with c_voz:
+            st.button(
+                "🔊 Voz ON" if voz_activa else "🔇 Voz OFF",
+                key="btn_bot_voz",
+                use_container_width=True,
+                on_click=toggle_bot_voz
+            )
+        with c_chat:
+            st.button(
+                "💬 Copiloto IA",
+                key="btn_bot_chat",
+                use_container_width=True,
+                on_click=activar_copiloto_desde_bot
+            )
+
+        if not minimizado:
+            html_robot = f"""
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="utf-8" />
+              <style>
+                * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
+                body {{ background: transparent; color: #ffffff; overflow: hidden; }}
+                .spotter-dock {{
+                  position: fixed;
+                  right: 12px;
+                  bottom: 8px;
+                  display: flex;
+                  align-items: flex-end;
+                  gap: 10px;
+                  z-index: 9999;
+                }}
+                .speech-bubble {{
+                  max-width: 315px;
+                  background: rgba(12, 17, 26, 0.96);
+                  border: 1px solid rgba(56, 189, 248, 0.45);
+                  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
+                  border-radius: 12px 12px 2px 12px;
+                  padding: 9px 12px;
+                  font-size: 11.5px;
+                  line-height: 1.38;
+                  color: #e2e8f0;
+                  cursor: pointer;
+                  transition: border-color 0.2s ease, transform 0.2s ease;
+                }}
+                .speech-bubble:hover {{
+                  border-color: #38bdf8;
+                  transform: translateY(-1px);
+                }}
+                .bubble-meta {{
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: center;
+                  font-size: 9.5px;
+                  color: #7dd3fc;
+                  margin-bottom: 3px;
+                  font-weight: 600;
+                }}
+                .drone-wrap {{
+                  width: 76px;
+                  height: 82px;
+                  cursor: pointer;
+                  animation: floatIdle 2.8s ease-in-out infinite;
+                  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.75));
+                  flex-shrink: 0;
+                }}
+                .drone-wrap:hover {{
+                  transform: scale(1.05);
+                }}
+                @keyframes floatIdle {{
+                  0%, 100% {{ transform: translateY(0px); }}
+                  50% {{ transform: translateY(-5px); }}
+                }}
+                .ant-tip {{
+                  transform-origin: 38px 10px;
+                }}
+                .state-thinking .ant-tip {{
+                  animation: antBlink 0.55s ease-in-out infinite alternate;
+                }}
+                @keyframes antBlink {{
+                  0% {{ opacity: 0.35; fill: #facc15; }}
+                  100% {{ opacity: 1; fill: #38bdf8; }}
+                }}
+                .eye-pupil {{
+                  transform-box: fill-box;
+                  transform-origin: center;
+                  animation: eyeBlink 4.2s infinite;
+                }}
+                @keyframes eyeBlink {{
+                  0%, 92%, 100% {{ transform: scaleY(1); }}
+                  95%, 97% {{ transform: scaleY(0.12); }}
+                }}
+                .state-thinking .eye-pupil {{
+                  animation: eyeScan 0.95s ease-in-out infinite alternate;
+                }}
+                @keyframes eyeScan {{
+                  0% {{ transform: translateX(-4.5px) scaleY(0.85); }}
+                  100% {{ transform: translateX(4.5px) scaleY(0.85); }}
+                }}
+                .state-locked .visor-glow {{
+                  stroke: #4ade80;
+                }}
+                .state-locked .eye-pupil {{
+                  fill: #4ade80;
+                  animation: lockPulse 1.4s ease-in-out 2, eyeBlink 4.5s 2.8s infinite;
+                }}
+                @keyframes lockPulse {{
+                  0%, 100% {{ transform: scale(1); }}
+                  50% {{ transform: scale(1.22); }}
+                }}
+                .rotor-blade {{
+                  transform-box: fill-box;
+                  transform-origin: center;
+                  animation: rotorSpin 0.28s linear infinite;
+                }}
+                @keyframes rotorSpin {{
+                  from {{ transform: scaleX(1); }}
+                  50% {{ transform: scaleX(0.25); }}
+                  to {{ transform: scaleX(1); }}
+                }}
+              </style>
+            </head>
+            <body>
+              <div class="spotter-dock state-{estado}" id="spotterDock">
+                <div class="speech-bubble" id="speechBubble" title="{'Clic para escuchar en voz alta' if es else 'Click to speak aloud'}">
+                  <div class="bubble-meta">
+                    <span>{"SPOTTER IA · ACTIVO" if es else "SPOTTER AI · ACTIVE"}</span>
+                    <span id="speakBadge">{"🔊 Leer" if voz_activa else "🔇 Silencio"}</span>
+                  </div>
+                  <div id="bubbleText">{resumen_corto}</div>
+                </div>
+
+                <div class="drone-wrap" id="droneBtn" title="{'Clic para hablar / abrir Copiloto IA' if es else 'Click to speak / open AI Copilot'}">
+                  <svg viewBox="0 0 76 82" width="76" height="82" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="20" y1="24" x2="8" y2="17" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                    <line x1="56" y1="24" x2="68" y2="17" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+                    <ellipse class="rotor-blade" cx="8" cy="17" rx="7" ry="2" fill="#94a3b8"/>
+                    <ellipse class="rotor-blade" cx="68" cy="17" rx="7" ry="2" fill="#94a3b8"/>
+
+                    <line x1="38" y1="22" x2="38" y2="9" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
+                    <circle class="ant-tip" cx="38" cy="8" r="3.6" fill="#38bdf8"/>
+
+                    <path d="M18 34 C18 23, 58 23, 58 34 L62 46 C62 52, 56 56, 48 56 L28 56 C20 56, 14 52, 14 46 Z"
+                          fill="#161d29" stroke="#475569" stroke-width="1.8"/>
+
+                    <rect class="visor-glow" x="21" y="31" width="34" height="16" rx="7"
+                          fill="#070d16" stroke="#38bdf8" stroke-width="1.6"/>
+
+                    <g class="eye-pupil">
+                      <circle cx="31" cy="39" r="3.4" fill="#38bdf8"/>
+                      <circle cx="45" cy="39" r="3.4" fill="#38bdf8"/>
+                    </g>
+
+                    <path d="M26 56 L22 65 M50 56 L54 65 M20 65 L56 65"
+                          stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </div>
+              </div>
+
+              <script>
+                const P = {data_json};
+                let lastSpokenSig = sessionStorage.getItem("spotter_last_sig") || "";
+
+                function speakSummary(force) {{
+                  if (!P.voiceEnabled) return;
+                  if (!("speechSynthesis" in window)) return;
+                  try {{
+                    if (force) window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(P.speechText);
+                    utter.lang = P.isEs ? "es-ES" : "en-US";
+                    utter.rate = 1.03;
+                    window.speechSynthesis.speak(utter);
+                  }} catch (e) {{}}
+                }}
+
+                if (P.voiceEnabled && P.sig !== lastSpokenSig) {{
+                  sessionStorage.setItem("spotter_last_sig", P.sig);
+                  lastSpokenSig = P.sig;
+                  speakSummary(true);
+                }}
+
+                document.getElementById("droneBtn").addEventListener("click", () => {{
+                  if (P.voiceEnabled) {{
+                    speakSummary(true);
+                  }}
+                }});
+
+                document.getElementById("speechBubble").addEventListener("click", () => {{
+                  if (P.voiceEnabled) {{
+                    speakSummary(true);
+                  }}
+                }});
+              </script>
+            </body>
+            </html>
+            """
+            components.html(html_robot, height=112, scrolling=False)
 
 
 def generar_texto_flotante_grafica(tipo_grafica: str, d: dict) -> str:
@@ -1403,9 +1683,11 @@ def render_buscador_ia_superior(d: dict):
         st.session_state["ai_historial"] = []
         st.session_state["ai_sugerencia_params"] = None
         st.session_state["ai_aviso_aplicado"] = ""
+        st.session_state["bot_estado"] = "idle"
         st.rerun()
 
     if enviar and pregunta.strip():
+        st.session_state["bot_estado"] = "thinking"
         st.session_state["ai_query"] = pregunta.strip()
         st.session_state["ai_aviso_aplicado"] = ""
         resp, sug = responder_asistente_avanzado(pregunta.strip(), d)
@@ -1415,6 +1697,15 @@ def render_buscador_ia_superior(d: dict):
             "respuesta": resp
         })
         st.session_state["ai_sugerencia_params"] = sug if sug else None
+        st.session_state["bot_estado"] = "locked"
+
+    if st.session_state.get("bot_focus_chat"):
+        st.session_state["bot_focus_chat"] = False
+        st.info(
+            "Copiloto Balístico IA conectado con el Dron Spotter. Escribe tu consulta arriba o aplica los parámetros sugeridos."
+            if d["idioma"] == "Español"
+            else "Ballistic AI Copilot connected to Spotter Drone. Enter your query above or apply suggested parameters."
+        )
 
     if st.session_state["ai_respuesta"]:
         st.markdown(
@@ -2425,6 +2716,8 @@ if st.session_state["pagina"] == "principal":
                 with rad_c3:
                     st.metric(label="MOA (radial)", value=f"{d['moa_radial']:.3f} MOA")
 
+            render_robot_spotter_flotante(d)
+
 elif st.session_state["pagina"] == "simulacion":
     d = obtener_calculos()
     t = d["t"]
@@ -2464,6 +2757,8 @@ elif st.session_state["pagina"] == "simulacion":
         with f_col2:
             render_texto_flotante_grafica("flotante_sim_superior", "superior", d)
 
+        render_robot_spotter_flotante(d)
+
 else:
     d = obtener_calculos()
     t = TEXTOS[st.session_state["idioma"]]
@@ -2483,3 +2778,4 @@ else:
             )
 
         render_pagina_manual(st.session_state["idioma"])
+        render_robot_spotter_flotante(d)
