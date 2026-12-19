@@ -120,7 +120,12 @@ TEXTOS = {
         "vista_superior": "Vista superior (desviación lateral por aire)",
         "linea_mira": "Línea de mira",
         "trayectoria_proyectil": "Trayectoria proyectada",
+        "trayectoria_relativa": "Desviación relativa",
+        "trayectoria_corregida": "Ajuste estimado por clic",
         "proyectil_movil": "Proyectil en vuelo",
+        "objetivo_label": "Objetivo",
+        "punto_origen": "Origen",
+        "punto_impacto": "Impacto",
         "ir_simulacion": "Ir a simulación",
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
         "volver_principal": "Volver a parámetros",
@@ -183,7 +188,12 @@ TEXTOS = {
         "vista_superior": "Top-down view (lateral wind deflection)",
         "linea_mira": "Line of sight",
         "trayectoria_proyectil": "Projected trajectory",
+        "trayectoria_relativa": "Relative offset",
+        "trayectoria_corregida": "Estimated click adjustment",
         "proyectil_movil": "Projectile in flight",
+        "objetivo_label": "Target",
+        "punto_origen": "Origin",
+        "punto_impacto": "Impact",
         "ir_simulacion": "Go to simulation",
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
         "volver_principal": "Back to parameters",
@@ -308,7 +318,6 @@ def obtener_calculos():
         y_proyectil_vals.append(trayectoria_actual)
         ajuste_unidad_tam = (dist_m_actual * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
         y_ajuste_vals.append(desv_actual - ajuste_unidad_tam)
-        # Desviación lateral por viento (crece progresivamente con la distancia)
         z_aire_vals.append(desv_aire * (frac ** 1.45))
 
     max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
@@ -347,7 +356,7 @@ def obtener_calculos():
 
 
 def render_simulacion_instantanea_html(d):
-    """Renderiza vista de perfil + vista superior sincronizadas y las 3 tarjetas inferiores en un solo bloque."""
+    """Renderiza vista de perfil + vista superior con marcador de objetivo, MOA/MRAD y 3 tarjetas."""
     t = d["t"]
     payload = {
         "xVals": d["x_vals"],
@@ -361,6 +370,8 @@ def render_simulacion_instantanea_html(d):
         "maxY": d["max_y"],
         "minZ": d["min_z"],
         "maxZ": d["max_z"],
+        "mradFinal": round(d["mrad_exacto"], 2),
+        "moaFinal": round(d["moa_exacto"], 2),
         "uDist": d["unidad_dist_corta"],
         "uTam": d["unidad_tam_corta"],
         "lblX": t["eje_x"],
@@ -371,6 +382,7 @@ def render_simulacion_instantanea_html(d):
         "lblMira": t["linea_mira"],
         "lblTray": t["trayectoria_proyectil"],
         "lblProy": t["proyectil_movil"],
+        "lblObj": t["objetivo_label"],
     }
     data_json = json.dumps(payload)
 
@@ -399,6 +411,7 @@ def render_simulacion_instantanea_html(d):
         }}
         .legend-item {{ display: flex; align-items: center; gap: 6px; }}
         .swatch {{ display: inline-block; width: 14px; height: 2px; border-radius: 2px; }}
+        .target-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #f87171; }}
         .views-grid {{
           display: grid;
           grid-template-columns: 1fr 1fr;
@@ -483,6 +496,7 @@ def render_simulacion_instantanea_html(d):
           <div class="legend-item"><span class="swatch" style="border-top:1.5px dashed #4a4a55;"></span>{t["linea_mira"]}</div>
           <div class="legend-item"><span class="swatch" style="background:rgba(56,189,248,0.45);"></span>{t["trayectoria_proyectil"]}</div>
           <div class="legend-item"><span class="swatch" style="background:#facc15;"></span>{t["proyectil_movil"]}</div>
+          <div class="legend-item"><span class="target-dot"></span>{t["objetivo_label"]} ({d["moa_exacto"]:.2f} MOA / {d["mrad_exacto"]:.2f} MRAD)</div>
         </div>
 
         <div class="views-grid">
@@ -526,8 +540,6 @@ def render_simulacion_instantanea_html(d):
         const D = {data_json};
         const sideCanvas = document.getElementById("sideCanvas");
         const topCanvas = document.getElementById("topCanvas");
-        const sideCtx = sideCanvas.getContext("2d");
-        const topCtx = topCanvas.getContext("2d");
         const progText = document.getElementById("progText");
 
         let progress = 0;
@@ -545,7 +557,31 @@ def render_simulacion_instantanea_html(d):
           return {{ ctx, w: rect.width, h: rect.height }};
         }}
 
-        function drawSingleView(ctx, w, h, seriesVals, minVal, maxVal, yAxisLabel, originVal, targetVal) {{
+        function drawTargetSymbol(ctx, cx, cy, labelText) {{
+          ctx.save();
+          ctx.strokeStyle = "#f87171";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(cx - 12, cy); ctx.lineTo(cx - 4, cy);
+          ctx.moveTo(cx + 4, cy); ctx.lineTo(cx + 12, cy);
+          ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 4);
+          ctx.moveTo(cx, cy + 4); ctx.lineTo(cx, cy + 12);
+          ctx.stroke();
+
+          if (labelText) {{
+            ctx.font = "bold 10px sans-serif";
+            ctx.fillStyle = "#fca5a5";
+            ctx.textAlign = "right";
+            ctx.textBaseline = "bottom";
+            ctx.fillText(labelText, cx - 14, cy - 6);
+          }}
+          ctx.restore();
+        }}
+
+        function drawSingleView(ctx, w, h, seriesVals, minVal, maxVal, yAxisLabel, originVal, targetVal, targetBadge) {{
           ctx.clearRect(0, 0, w, h);
 
           const padL = 52, padR = 20, padT = 14, padB = 38;
@@ -596,7 +632,7 @@ def render_simulacion_instantanea_html(d):
           const tx = mapX(D.distancia);
           ctx.save();
           ctx.setLineDash([4, 4]);
-          ctx.strokeStyle = "rgba(255,255,255,0.16)";
+          ctx.strokeStyle = "rgba(248, 113, 113, 0.28)";
           ctx.beginPath(); ctx.moveTo(tx, padT); ctx.lineTo(tx, padT + plotH); ctx.stroke();
           ctx.restore();
 
@@ -651,14 +687,8 @@ def render_simulacion_instantanea_html(d):
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(mapX(0), mapV(originVal), 4, 0, Math.PI * 2); ctx.stroke();
 
-          // Marcador impacto
-          const ix = tx, iv = mapV(targetVal);
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(ix - 5, iv - 5); ctx.lineTo(ix + 5, iv + 5);
-          ctx.moveTo(ix + 5, iv - 5); ctx.lineTo(ix - 5, iv + 5);
-          ctx.stroke();
+          // Símbolo de objetivo en el punto final
+          drawTargetSymbol(ctx, tx, mapV(targetVal), targetBadge);
 
           // Proyectil en vuelo
           const bx = mapX(currX), bv = mapV(currV);
@@ -673,8 +703,9 @@ def render_simulacion_instantanea_html(d):
         function drawAll() {{
           const s = setupCanvas(sideCanvas);
           const tView = setupCanvas(topCanvas);
-          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.tamano);
-          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.desvAire);
+          const badge = `${{D.moaFinal}} MOA / ${{D.mradFinal}} MRAD`;
+          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.tamano, badge);
+          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.desvAire, D.lblObj);
           progText.textContent = `${{Math.round(progress * 100)}}%`;
         }}
 
@@ -758,6 +789,21 @@ def construir_grafica_principal(d):
         mode="lines",
         name=t["trayectoria_corregida"],
         line=dict(color="#9ca3af", width=1.6, dash="dash", shape="spline")
+    ))
+
+    # Marcador de objetivo en la gráfica principal
+    fig.add_trace(go.Scatter(
+        x=[d["distancia"]],
+        y=[d["tamano"]],
+        mode="markers",
+        name=t["objetivo_label"],
+        marker=dict(
+            size=18,
+            color="rgba(248, 113, 113, 0.15)",
+            symbol="circle-open",
+            line=dict(width=2.2, color="#f87171")
+        ),
+        showlegend=True
     ))
 
     fig.add_trace(go.Scatter(
