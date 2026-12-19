@@ -921,8 +921,76 @@ def _obtener_api_key_gemini() -> str:
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+def _validar_parametros_balisticos(sugerencia: dict, d: dict, pregunta: str) -> dict:
+    """Valida y acota los parámetros sugeridos por la IA dentro de rangos balísticos reales."""
+    ql = pregunta.lower()
+    pide_subsonica = any(k in ql for k in ["subsónic", "subsonic", "subsónica", "subsonico"])
+    pide_artico = any(k in ql for k in ["ártic", "artic", "extremo", "congel", "bajo cero"])
+
+    s = dict(sugerencia)
+    idx_dist = s.get("idx_dist", st.session_state["idx_dist"])
+    dist_val = s.get("input_distancia", d["distancia"])
+    factor_dist = 1.0 if idx_dist == 0 else 0.9144
+    dist_m = max(1.0, float(dist_val) * factor_dist)
+
+    # 1. Velocidad y BC realistas según la distancia
+    if dist_m <= 150.0:
+        if "input_velocidad_ref" not in s:
+            s["input_velocidad_ref"] = 330.0 if pide_subsonica else 360.0
+        s["input_velocidad_ref"] = max(280.0, min(400.0 if pide_subsonica else 880.0, float(s["input_velocidad_ref"])))
+        if "input_bc" not in s:
+            s["input_bc"] = 0.140
+        s["input_bc"] = max(0.100, min(0.300, float(s["input_bc"])))
+    elif dist_m <= 600.0:
+        if "input_velocidad_ref" not in s:
+            s["input_velocidad_ref"] = 815.0
+        if not pide_subsonica:
+            s["input_velocidad_ref"] = max(750.0, min(880.0, float(s["input_velocidad_ref"])))
+        if "input_bc" not in s:
+            s["input_bc"] = 0.250
+        s["input_bc"] = max(0.200, min(0.350, float(s["input_bc"])))
+        s["idx_drag"] = 1  # G7
+    else:
+        if "input_velocidad_ref" not in s:
+            s["input_velocidad_ref"] = 870.0
+        if not pide_subsonica:
+            s["input_velocidad_ref"] = max(800.0, min(950.0, float(s["input_velocidad_ref"])))
+        if "input_bc" not in s:
+            s["input_bc"] = 0.320
+        s["input_bc"] = max(0.250, min(0.450, float(s["input_bc"])))
+        s["idx_drag"] = 1  # G7
+
+    # 2. Ángulo de tiro razonable
+    if "input_angulo_tiro" in s:
+        s["input_angulo_tiro"] = round(max(-45.0, min(45.0, float(s["input_angulo_tiro"]))), 3)
+
+    # 3. Condiciones atmosféricas y viento normales por defecto
+    if not pide_artico:
+        temp_actual = float(s.get("input_temp", st.session_state["input_temp"]))
+        if temp_actual < 15.0 or temp_actual > 25.0 or "input_temp" in s:
+            s["input_temp"] = max(15.0, min(25.0, temp_actual if 15.0 <= temp_actual <= 25.0 else 20.0))
+
+    alt_actual = float(s.get("input_altitud", st.session_state["input_altitud"]))
+    if alt_actual < 0.0 or alt_actual > 2000.0 or "input_altitud" in s:
+        s["input_altitud"] = max(0.0, min(2000.0, alt_actual if 0.0 <= alt_actual <= 2000.0 else 100.0))
+
+    if "input_viento_vel" in s:
+        s["input_viento_vel"] = max(1.0, min(6.0, float(s["input_viento_vel"])))
+    else:
+        v_act = float(st.session_state["input_viento_vel"])
+        if v_act <= 0.0 or v_act > 12.0:
+            s["input_viento_vel"] = 3.0
+
+    # 4. Distancia de cero coherente
+    if "input_cero_dist" not in s:
+        cero_m = 100.0 if dist_m >= 100.0 else max(25.0, round(dist_m * 0.5, 1))
+        s["input_cero_dist"] = round(cero_m / factor_dist, 1)
+
+    return s
+
+
 def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
-    """Extrae parámetros mencionados en el mensaje y propone ajustes coherentes."""
+    """Extrae parámetros mencionados en el mensaje y calcula el ángulo geométrico real con atan2."""
     ql = pregunta.lower().replace(",", ".")
     sugerencia = {}
 
@@ -947,41 +1015,53 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
         sugerencia["input_distancia"] = val
         dist_m_detectada = val * (0.9144 if es_yd else 1.0)
 
+    # Detección de altura del objetivo sobre/debajo del cañón y cálculo trigonométrico exacto
     m_alt_obj = re.search(
         r"(?:altura\s+(?:del\s+objetivo|objetivo)|encima(?:\s+del\s+ca[ñn][oó]n)?|arriba|abajo|debajo|desviaci[oó]n)\D{0,15}(\d+(?:\.\d+)?)\s*(cm|cent[ií]metros?|mm|mil[ií]metros?|in|pulgadas?|m\b|metros?)",
         ql
     )
     if not m_alt_obj:
         m_alt_obj = re.search(
-            r"(\d+(?:\.\d+)?)\s*(cm|cent[ií]metros?|mm|mil[ií]metros?|in|pulgadas?)\s+(?:encima|arriba|abajo|debajo|del\s+ca[ñn][oó]n)",
+            r"(\d+(?:\.\d+)?)\s*(cm|cent[ií]metros?|mm|mil[ií]metros?|in|pulgadas?|m\b|metros?)\s+(?:encima|arriba|abajo|debajo|del\s+ca[ñn][oó]n)",
             ql
         )
+
+    dist_efectiva = dist_m_detectada if dist_m_detectada is not None else d["dist_m"]
 
     if m_alt_obj:
         val_h = float(m_alt_obj.group(1))
         u_h = m_alt_obj.group(2)
         es_neg = any(neg in ql for neg in ["abajo", "debajo", "bajo"])
+
         if "mm" in u_h or "mil" in u_h:
+            altura_m = val_h / 1000.0
             sugerencia["idx_tam"] = 1
             sugerencia["input_tamano"] = -val_h if es_neg else val_h
         elif "in" in u_h or "pulg" in u_h:
+            altura_m = val_h * 0.0254
             sugerencia["idx_tam"] = 2
             sugerencia["input_tamano"] = -val_h if es_neg else val_h
         elif u_h.startswith("m"):
+            altura_m = val_h
             sugerencia["idx_tam"] = 0
             val_cm = val_h * 100.0
             sugerencia["input_tamano"] = -val_cm if es_neg else val_cm
         else:
+            altura_m = val_h / 100.0
             sugerencia["idx_tam"] = 0
             sugerencia["input_tamano"] = -val_h if es_neg else val_h
 
+        altura_m_con_signo = -altura_m if es_neg else altura_m
+        angulo_real_deg = math.degrees(math.atan2(altura_m_con_signo, max(dist_efectiva, 1.0)))
+        sugerencia["input_angulo_tiro"] = round(angulo_real_deg, 3)
+
     m_v0 = re.search(r"(?:v0|velocidad(?:\s+inicial)?)\D{0,12}(\d+(?:\.\d+)?)\s*(?:m/s|mps)?", ql)
     if m_v0:
-        sugerencia["input_velocidad_ref"] = max(50.0, min(2500.0, float(m_v0.group(1))))
+        sugerencia["input_velocidad_ref"] = float(m_v0.group(1))
 
     m_bc = re.search(r"\bbc\b\D{0,8}(0?\.\d+|1\.[0-5]\d*)", ql)
     if m_bc:
-        sugerencia["input_bc"] = max(0.05, min(1.50, float(m_bc.group(1))))
+        sugerencia["input_bc"] = float(m_bc.group(1))
     if "g1" in ql and "g7" not in ql:
         sugerencia["idx_drag"] = 0
     elif "g7" in ql:
@@ -989,26 +1069,22 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
 
     m_viento = re.search(r"viento\D{0,12}(\d+(?:\.\d+)?)\s*(?:m/s)?", ql)
     if m_viento:
-        sugerencia["input_viento_vel"] = max(0.0, min(50.0, float(m_viento.group(1))))
+        sugerencia["input_viento_vel"] = float(m_viento.group(1))
+    if "izquierda" in ql:
+        sugerencia["input_viento_ang"] = 270.0
+    elif "derecha" in ql:
+        sugerencia["input_viento_ang"] = 90.0
+    elif "frente" in ql:
+        sugerencia["input_viento_ang"] = 0.0
+    elif "cola" in ql:
+        sugerencia["input_viento_ang"] = 180.0
 
     m_ang = re.search(r"[aá]ngulo(?:\s+de\s+tiro)?\D{0,10}(-?\d+(?:\.\d+)?)\s*°?", ql)
-    if m_ang:
-        sugerencia["input_angulo_tiro"] = max(-60.0, min(60.0, float(m_ang.group(1))))
+    if m_ang and not m_alt_obj:
+        sugerencia["input_angulo_tiro"] = float(m_ang.group(1))
 
-    dist_efectiva = dist_m_detectada if dist_m_detectada is not None else d["dist_m"]
-    if dist_efectiva >= 3000.0:
-        if "input_velocidad_ref" not in sugerencia and d["velocidad_ref"] < 950.0:
-            sugerencia["input_velocidad_ref"] = 980.0
-        if "input_bc" not in sugerencia and d["bc"] < 0.55:
-            sugerencia["input_bc"] = 0.650
-        sugerencia["idx_drag"] = 1
-        cero_sugerido_m = min(max(300.0, dist_efectiva * 0.10), 1000.0)
-        factor_actual = 1.0 if sugerencia.get("idx_dist", st.session_state["idx_dist"]) == 0 else 0.9144
-        sugerencia["input_cero_dist"] = round(cero_sugerido_m / factor_actual, 1)
-    elif dist_m_detectada is not None and "input_cero_dist" not in sugerencia:
-        factor_actual = 1.0 if sugerencia.get("idx_dist", st.session_state["idx_dist"]) == 0 else 0.9144
-        cero_m = 100.0 if dist_m_detectada >= 100.0 else max(25.0, dist_m_detectada * 0.5)
-        sugerencia["input_cero_dist"] = round(cero_m / factor_actual, 1)
+    if sugerencia:
+        sugerencia = _validar_parametros_balisticos(sugerencia, d, pregunta)
 
     return sugerencia
 
@@ -1021,8 +1097,19 @@ def _consultar_gemini_si_disponible(pregunta: str, contexto_resumen: str, idioma
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
     prompt_sistema = (
         "Eres el copiloto balístico avanzado integrado en una Calculadora Balística en Streamlit. "
-        "Analiza el escenario del usuario (distancias, alturas, viento, ángulo, cero, proyectil), explica qué ocurre "
-        "y da recomendaciones concretas para acomodar los parámetros de la calculadora. "
+        "Debes generar únicamente parámetros balísticos REALISTAS y COHERENTES con el escenario solicitado. "
+        "REGLAS OBLIGATORIAS:\n"
+        "1. Selección realista de proyectil según la distancia:\n"
+        "   - Corta distancia (0-150 m): calibres subsónicos o ligeros (v0: 280-400 m/s, BC: 0.100-0.200).\n"
+        "   - Media distancia (150-600 m): rifles estándar (v0: 750-880 m/s, BC G7: 0.200-0.300).\n"
+        "   - Larga distancia (600-1500+ m): rifles de precisión supersónicos (v0: 800-950 m/s, BC G7: 0.250-0.400). "
+        "NUNCA sugieras velocidades menores a 700 m/s para 1000 m salvo que el usuario pida munición subsónica.\n"
+        "2. Cálculo geométrico exacto del ángulo de tiro (°): si el usuario indica altura del objetivo encima/debajo "
+        "del cañón, usa atan2(altura_en_metros, distancia_en_metros) convertido a grados (+ si encima, - si debajo). "
+        "Ejemplo: 30 cm (0.30 m) encima a 1000 m = +0.017° (~0.02°), nunca -60°.\n"
+        "3. Atmósfera y viento normales por defecto: temperatura 15 °C a 25 °C (nunca -50 °C salvo clima ártico), "
+        "altitud 0 m a 2000 m s.n.m. (nunca negativa), viento moderado entre 1 m/s y 6 m/s.\n"
+        "4. Valida que los valores sean realistas para evitar caídas absurdas.\n"
         f"Responde en el idioma seleccionado: {idioma}.\n\n"
         f"ESTADO ACTUAL Y VALORES ACTIVOS:\n{contexto_resumen}"
     )
@@ -1131,7 +1218,6 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
     es = (d["idioma"] == "Español")
     bloques = []
 
-    # Detección de temas específicos en la pregunta
     pide_clics_mrad_moa = any(k in ql for k in ["clic", "clics", "click", "mrad", "mil", "moa", "torreta", "turret", "radial"])
     pide_viento = any(k in ql for k in ["viento", "wind", "deriva", "drift", "lateral", "cruzado", "frente", "cola"])
     pide_cero_mira = any(k in ql for k in ["cero", "zero", "mira", "scope", "altura", "sight", "elevación", "elevacion"])
@@ -1199,46 +1285,33 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
 
         if not bloques or sugerencia:
             bloques.append("**1. Análisis del escenario y física del vuelo:**")
-            if dist_sim_m >= 5000.0:
-                bloques.append(
-                    f"- A **{dist_sim_m:,.0f} m** (alcance extremo), el tiempo de vuelo estimado con los parámetros propuestos es de **{t_prev:.2f} s**, "
-                    f"la velocidad baja de **{v0_sim:.0f} m/s** a **{v_prev:.1f} m/s** y la caída acumulada frente a la línea de mira de cero alcanza "
-                    f"aproximadamente **{y_prev_m:.1f} m** (**{abs(y_prev_m)*100:.0f} cm**). A estas distancias cualquier pequeña variación de `v0`, `BC`, densidad del aire "
-                    f"o viento se multiplica fuertemente, y este modelo simplificado no incluye rotación terrestre (Coriolis) ni deriva giroscópica (*spin drift*)."
-                )
-            else:
-                bloques.append(
-                    f"- Para **{dist_sim_m:,.1f} m** con cero a **{cero_sim_m:,.1f} m**, el tiempo de vuelo estimado es **{t_prev:.3f} s**, "
-                    f"la velocidad final es **{v_prev:.1f} m/s** y la posición vertical respecto a la línea de mira es **{y_prev_m*100:.1f} cm**."
-                )
-
-            if "input_tamano" in sugerencia:
-                val_h = sugerencia["input_tamano"]
-                u_h = ["cm", "mm", "in"][sugerencia.get("idx_tam", st.session_state["idx_tam"])]
-                bloques.append(
-                    f"- Detecté una referencia vertical de **{val_h:g} {u_h}**: en la calculadora, **Altura de la mira** mide la distancia vertical entre el eje del cañón "
-                    f"y el centro óptico (el proyectil parte por debajo de la línea de mira), mientras que **Desviación o tamaño ref.** ajusta la escala vertical de referencia "
-                    f"de la gráfica de perfil."
-                )
+            bloques.append(
+                f"- Para **{dist_sim_m:,.1f} m** con cero a **{cero_sim_m:,.1f} m**, el tiempo de vuelo estimado es **{t_prev:.3f} s**, "
+                f"la velocidad final es **{v_prev:.1f} m/s** y la posición vertical respecto a la línea de mira es **{y_prev_m*100:.1f} cm**."
+            )
 
             if sugerencia:
-                bloques.append("\n**2. Cómo acomodar los demás parámetros:**")
+                bloques.append("\n**2. Parámetros realistas sugeridos:**")
                 if "input_distancia" in sugerencia:
                     bloques.append(f"- **Distancia al objetivo:** ajustar a **{sugerencia['input_distancia']:g}** en **{TEXTOS['Español']['unidades_dist_opciones'][sugerencia['idx_dist']]}**.")
-                if "input_cero_dist" in sugerencia:
-                    bloques.append(f"- **Distancia de cero:** acomodar a **{sugerencia['input_cero_dist']:g}** para evitar que el solucionador de cero fuerce ángulos irreales a máxima distancia.")
+                if "input_angulo_tiro" in sugerencia:
+                    bloques.append(f"- **Ángulo de tiro:** **{sugerencia['input_angulo_tiro']:+.3f}°** (calculado geométricamente con $\\text{{atan2}}$).")
                 if "input_velocidad_ref" in sugerencia:
-                    bloques.append(f"- **Velocidad inicial v0:** subir a **{sugerencia['input_velocidad_ref']:g} m/s** para reducir el tiempo de vuelo y la caída.")
+                    bloques.append(f"- **Velocidad inicial v0:** **{sugerencia['input_velocidad_ref']:g} m/s**.")
                 if "input_bc" in sugerencia or "idx_drag" in sugerencia:
                     drag_txt = TEXTOS["Español"]["drag_opciones"][sugerencia.get("idx_drag", st.session_state["idx_drag"])]
                     bc_txt = sugerencia.get("input_bc", d["bc"])
-                    bloques.append(f"- **Proyectil y arrastre:** usar curva **{drag_txt}** con **BC {bc_txt:.3f}** para conservar energía en trayectos largos.")
-                if "input_tamano" in sugerencia:
-                    u_h = ["cm", "mm", "in"][sugerencia.get("idx_tam", st.session_state["idx_tam"])]
-                    bloques.append(f"- **Desviación / escala ref.:** fijar en **{sugerencia['input_tamano']:g} {u_h}** (y revisar **Altura de la mira** según tu montaje real).")
-                bloques.append(
-                    "- **Atmósfera y viento:** verifica `Temperatura (°C)`, `Altitud (m s.n.m.)`, `Velocidad del viento` y `Ángulo del viento` (0° frente, 90° derecha, 180° cola, 270° izquierda)."
-                )
+                    bloques.append(f"- **Proyectil y arrastre:** curva **{drag_txt}** con **BC {bc_txt:.3f}**.")
+                if "input_temp" in sugerencia:
+                    bloques.append(f"- **Temperatura:** **{sugerencia['input_temp']:g} °C**.")
+                if "input_altitud" in sugerencia:
+                    bloques.append(f"- **Altitud:** **{sugerencia['input_altitud']:g} m s.n.m.**.")
+                if "input_viento_vel" in sugerencia or "input_viento_ang" in sugerencia:
+                    bloques.append(
+                        f"- **Viento:** **{sugerencia.get('input_viento_vel', d['viento_vel']):g} m/s** a **{sugerencia.get('input_viento_ang', d['viento_ang']):g}°**."
+                    )
+                if "input_cero_dist" in sugerencia:
+                    bloques.append(f"- **Distancia de cero:** **{sugerencia['input_cero_dist']:g}**.")
                 bloques.append("\nPuedes pulsar **Aplicar parámetros sugeridos por la IA** justo debajo para cargar estos valores automáticamente.")
             elif not any([pide_clics_mrad_moa, pide_viento, pide_cero_mira, pide_atmosfera, pide_proyectil, pide_angulo]):
                 bloques.append("\n**2. Resumen de tus parámetros activos:**")
@@ -1257,7 +1330,7 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
             f"Radial offset **{d['mrad_radial']:.3f} MRAD / {d['moa_radial']:.3f} MOA**."
         )
         if sugerencia:
-            bloques.append("\n**2. Suggested parameter adjustments:**")
+            bloques.append("\n**2. Realistic suggested parameter adjustments:**")
             for k_s, v_s in sugerencia.items():
                 bloques.append(f"- `{k_s}` -> **{v_s}**")
             bloques.append("\nClick **Apply AI-suggested parameters** below to apply them right away.")
@@ -2321,7 +2394,6 @@ if st.session_state["pagina"] == "principal":
                     )
                     render_texto_flotante_grafica("flotante_superior", "superior", d)
 
-            # Fila 1: Elevación (Y) y Deriva / Viento (Z) en dos ejes independientes
             e_col1, e_col2 = st.columns(2, gap="medium")
             with e_col1:
                 with st.container(border=True):
@@ -2379,7 +2451,6 @@ if st.session_state["pagina"] == "principal":
                         f"({t['clics_exacto']} {d['clics_deriva_sel']:.2f}) · Desviación Z: **{d['z_final_u']:.2f} {d['unidad_tam_corta']}**"
                     )
 
-            # Fila 2: Desviación radial total (solo dato informativo, sin clics de torreta)
             with st.container(border=True):
                 st.markdown(f"**{t['desv_radial_label']}**")
                 st.caption(t["desv_radial_nota"])
