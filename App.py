@@ -1,6 +1,5 @@
 import streamlit as st
 import math
-import time
 import plotly.graph_objects as go
 import os
 
@@ -18,7 +17,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CSS PARA ESTILOS, MODO OSCURO, TRANSICIÓN SUAVE Y BOTONES ---
+# --- CSS PARA ESTILOS, MODO OSCURO, ALTURA FIJA Y BOTONES ---
 st.markdown("""
     <style>
         /* Ocultar barra superior nativa de Streamlit por completo */
@@ -42,23 +41,16 @@ st.markdown("""
             border: 1px solid #262626 !important;
             border-radius: 8px;
         }
-        /* Evitar salto visual (layout shift) mientras Plotly monta el gráfico */
-        div[data-testid="stPlotlyChart"] {
-            min-height: 290px;
+        /* Reservar la altura exacta de las gráficas desde el inicio para evitar saltos */
+        .grafica-principal-wrap div[data-testid="stPlotlyChart"] {
+            height: 290px !important;
+            min-height: 290px !important;
+            overflow: hidden;
         }
-        /* Pantalla negra suave de transición (0.75s) */
-        @keyframes fadeBlackTransition {
-            0% { opacity: 0; }
-            25% { opacity: 1; }
-            75% { opacity: 1; }
-            100% { opacity: 0; }
-        }
-        .black-transition-overlay {
-            position: fixed;
-            inset: 0;
-            background-color: #000000;
-            z-index: 99999;
-            pointer-events: none;
+        .grafica-sim-wrap div[data-testid="stPlotlyChart"] {
+            height: 370px !important;
+            min-height: 370px !important;
+            overflow: hidden;
         }
         h1, h2, h3, h4, h5, h6, p, span, label {
             color: #ffffff !important;
@@ -222,8 +214,6 @@ defaults = {
     "input_altura_mira": 0.0,
     "input_velocidad_ref": 800.0,
     "idx_torreta": 0,
-    "mostrar_transicion": False,
-    "transicion_id": 0,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -232,29 +222,11 @@ for k, v in defaults.items():
 
 def ir_a_simulacion():
     st.session_state["pagina"] = "simulacion"
-    st.session_state["mostrar_transicion"] = True
-    st.session_state["transicion_id"] += 1
 
 
 def volver_a_principal():
     st.session_state["pagina"] = "principal"
-    st.session_state["mostrar_transicion"] = True
-    st.session_state["transicion_id"] += 1
 
-
-# Overlay con ID único por transición para que CSS reinicie la animación siempre
-if st.session_state.get("mostrar_transicion", False):
-    tid = st.session_state["transicion_id"]
-    st.markdown(
-        f"""
-        <div id="overlay-{tid}" class="black-transition-overlay"
-             style="animation: fadeBlackTransition 0.75s ease-in-out forwards;">
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-    st.session_state["mostrar_transicion"] = False
-    time.sleep(0.75)
 
 idioma = st.session_state["idioma"]
 t = TEXTOS[idioma]
@@ -771,12 +743,14 @@ if st.session_state["pagina"] == "principal":
                 on_click=ir_a_simulacion
             )
 
+        st.markdown('<div class="grafica-principal-wrap">', unsafe_allow_html=True)
         st.plotly_chart(
             construir_grafica_principal(),
             use_container_width=True,
             config={"displayModeBar": False},
             key="grafica_principal"
         )
+        st.markdown('</div>', unsafe_allow_html=True)
 
         r_col1, r_col2, r_col3 = st.columns(3)
 
@@ -841,12 +815,14 @@ else:
     )
 
     with st.container(border=True):
+        st.markdown('<div class="grafica-sim-wrap">', unsafe_allow_html=True)
         st.plotly_chart(
             fig_sim,
             use_container_width=True,
             config={"displayModeBar": False},
             key="grafica_simulacion_nativa"
         )
+        st.markdown('</div>', unsafe_allow_html=True)
 
     # --- DATOS DEBAJO DE LA SIMULACIÓN ---
     s_col1, s_col2, s_col3 = st.columns(3)
