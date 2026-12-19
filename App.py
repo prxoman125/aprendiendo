@@ -46,7 +46,7 @@ st.markdown("""
         div[data-testid="stPlotlyChart"] {
             min-height: 290px;
         }
-        /* Pantalla negra suave de transición (~0.5s) */
+        /* Pantalla negra suave de transición (0.75s) */
         @keyframes fadeBlackTransition {
             0% { opacity: 0; }
             25% { opacity: 1; }
@@ -59,7 +59,6 @@ st.markdown("""
             background-color: #000000;
             z-index: 99999;
             pointer-events: none;
-            animation: fadeBlackTransition 0.5s ease-in-out forwards;
         }
         h1, h2, h3, h4, h5, h6, p, span, label {
             color: #ffffff !important;
@@ -224,6 +223,7 @@ defaults = {
     "input_velocidad_ref": 800.0,
     "idx_torreta": 0,
     "mostrar_transicion": False,
+    "transicion_id": 0,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -233,17 +233,28 @@ for k, v in defaults.items():
 def ir_a_simulacion():
     st.session_state["pagina"] = "simulacion"
     st.session_state["mostrar_transicion"] = True
+    st.session_state["transicion_id"] += 1
 
 
 def volver_a_principal():
     st.session_state["pagina"] = "principal"
     st.session_state["mostrar_transicion"] = True
+    st.session_state["transicion_id"] += 1
 
 
+# Overlay con ID único por transición para que CSS reinicie la animación siempre
 if st.session_state.get("mostrar_transicion", False):
-    st.markdown('<div class="black-transition-overlay"></div>', unsafe_allow_html=True)
+    tid = st.session_state["transicion_id"]
+    st.markdown(
+        f"""
+        <div id="overlay-{tid}" class="black-transition-overlay"
+             style="animation: fadeBlackTransition 0.75s ease-in-out forwards;">
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
     st.session_state["mostrar_transicion"] = False
-    time.sleep(0.5)
+    time.sleep(0.75)
 
 idioma = st.session_state["idioma"]
 t = TEXTOS[idioma]
@@ -275,7 +286,6 @@ if st.session_state["pagina"] == "principal":
             )
             st.session_state["idx_dist"] = idx_dist
 
-            # Sin pasar `value=` cuando ya existe `key` en session_state, evitando resets al pulsar '+' rápido
             distancia = st.number_input(
                 t["distancia"],
                 min_value=1.0,
