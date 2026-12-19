@@ -91,6 +91,10 @@ TEXTOS = {
         "tamano_help": "Separación entre el punto de impacto y el punto de mira, o tamaño total del objetivo/grupo.",
         "altura_mira": "Altura de la mira",
         "altura_mira_help": "Distancia vertical entre el eje del cañón y el centro de la mira (en la unidad de desviación elegida).",
+        "desv_aire": "Desviación por aire",
+        "desv_aire_help": "Desviación lateral estimada causada por el viento en el objetivo (en la unidad de desviación elegida).",
+        "factor_gravedad": "Factor de caída / gravedad",
+        "factor_gravedad_help": "Multiplicador de curvatura vertical (1.0 = referencia estándar) para explorar el arco en la vista de perfil.",
         "velocidad_ref": "Velocidad de referencia (m/s)",
         "velocidad_ref_help": "Velocidad inicial aproximada usada para estimar el tiempo de recorrido de la distancia.",
         "torreta": "Valor por clic",
@@ -111,18 +115,17 @@ TEXTOS = {
         "clics_exacto": "Exacto:",
         "eje_x": "Distancia",
         "eje_y": "Desviación",
+        "eje_z": "Desv. lateral",
+        "vista_perfil": "Vista de perfil (elevación / caída)",
+        "vista_superior": "Vista superior (desviación lateral por aire)",
         "linea_mira": "Línea de mira",
         "trayectoria_proyectil": "Trayectoria proyectada",
-        "trayectoria_relativa": "Desviación relativa",
-        "trayectoria_corregida": "Ajuste estimado por clic",
         "proyectil_movil": "Proyectil en vuelo",
-        "punto_origen": "Origen",
-        "punto_impacto": "Impacto",
         "ir_simulacion": "Ir a simulación",
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
         "volver_principal": "Volver a parámetros",
         "sim_titulo": "Simulación de Trayectoria",
-        "sim_subtitulo": "Renderizado instantáneo en Canvas a 60 FPS sin parpadeos.",
+        "sim_subtitulo": "Vista dual sincronizada (perfil y superior) en Canvas a 60 FPS.",
         "play_label": "Reproducir",
         "pausa_label": "Pausar",
         "reiniciar_label": "Reiniciar",
@@ -130,8 +133,8 @@ TEXTOS = {
         "tiempo_vuelo_desc": "Basado en distancia y velocidad de referencia",
         "dist_recorrida_label": "Distancia total",
         "dist_recorrida_desc": "Equivalente en metros:",
-        "desv_final_label": "Desviación final",
-        "desv_final_desc": "Altura de mira incluida:"
+        "desv_final_label": "Desviación final (Y / Aire)",
+        "desv_final_desc": "Caída/mira + aire:"
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -151,6 +154,10 @@ TEXTOS = {
         "tamano_help": "Distance between the point of impact and point of aim, or the target/group size.",
         "altura_mira": "Sight height",
         "altura_mira_help": "Vertical distance between the bore centerline and the optic centerline (in the selected offset unit).",
+        "desv_aire": "Wind / air deflection",
+        "desv_aire_help": "Estimated lateral deflection caused by wind at the target (in the selected offset unit).",
+        "factor_gravedad": "Drop / gravity factor",
+        "factor_gravedad_help": "Vertical arc multiplier (1.0 = baseline reference) to inspect profile curvature.",
         "velocidad_ref": "Reference velocity (m/s)",
         "velocidad_ref_help": "Approximate muzzle/reference speed used to estimate travel time over the distance.",
         "torreta": "Turret click value",
@@ -171,18 +178,17 @@ TEXTOS = {
         "clics_exacto": "Exact:",
         "eje_x": "Distance",
         "eje_y": "Offset",
+        "eje_z": "Lateral drift",
+        "vista_perfil": "Side profile (elevation / drop)",
+        "vista_superior": "Top-down view (lateral wind deflection)",
         "linea_mira": "Line of sight",
         "trayectoria_proyectil": "Projected trajectory",
-        "trayectoria_relativa": "Relative offset",
-        "trayectoria_corregida": "Estimated click adjustment",
         "proyectil_movil": "Projectile in flight",
-        "punto_origen": "Origin",
-        "punto_impacto": "Impact",
         "ir_simulacion": "Go to simulation",
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
         "volver_principal": "Back to parameters",
         "sim_titulo": "Trajectory Simulation",
-        "sim_subtitulo": "Instant 60 FPS Canvas rendering with zero flicker.",
+        "sim_subtitulo": "Synchronized dual view (side & top-down) in Canvas at 60 FPS.",
         "play_label": "Play",
         "pausa_label": "Pause",
         "reiniciar_label": "Reset",
@@ -190,8 +196,8 @@ TEXTOS = {
         "tiempo_vuelo_desc": "Based on distance and reference velocity",
         "dist_recorrida_label": "Total distance",
         "dist_recorrida_desc": "Equivalent in meters:",
-        "desv_final_label": "Final offset",
-        "desv_final_desc": "Including sight height:"
+        "desv_final_label": "Final offset (Y / Wind)",
+        "desv_final_desc": "Drop/sight + wind:"
     }
 }
 
@@ -204,6 +210,8 @@ defaults = {
     "idx_tam": 0,
     "input_tamano": 10.0,
     "input_altura_mira": 0.0,
+    "input_desv_aire": 4.0,
+    "input_factor_gravedad": 1.0,
     "input_velocidad_ref": 800.0,
     "idx_torreta": 0,
 }
@@ -228,6 +236,8 @@ def obtener_calculos():
     idx_tam = st.session_state["idx_tam"]
     tamano = float(st.session_state["input_tamano"])
     altura_mira = float(st.session_state["input_altura_mira"])
+    desv_aire = float(st.session_state["input_desv_aire"])
+    factor_gravedad = float(st.session_state["input_factor_gravedad"])
     velocidad_ref = float(st.session_state["input_velocidad_ref"])
     idx_torreta = st.session_state["idx_torreta"]
 
@@ -282,7 +292,8 @@ def obtener_calculos():
     y_rel_vals = []
     y_proyectil_vals = []
     y_ajuste_vals = []
-    elevacion_pico = max(abs(tamano) * 0.35, 1.5)
+    z_aire_vals = []
+    elevacion_pico = max(abs(tamano) * 0.35, 1.5) * factor_gravedad
 
     for i in range(num_puntos):
         frac = i / (num_puntos - 1)
@@ -297,9 +308,13 @@ def obtener_calculos():
         y_proyectil_vals.append(trayectoria_actual)
         ajuste_unidad_tam = (dist_m_actual * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
         y_ajuste_vals.append(desv_actual - ajuste_unidad_tam)
+        # Desviación lateral por viento (crece progresivamente con la distancia)
+        z_aire_vals.append(desv_aire * (frac ** 1.45))
 
     max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
     min_y = min([-altura_mira] + y_proyectil_vals + y_ajuste_vals + [-1.0])
+    max_z = max([desv_aire, 0.0] + z_aire_vals + [1.0])
+    min_z = min([desv_aire, 0.0] + z_aire_vals + [-1.0])
 
     return {
         "t": t,
@@ -308,6 +323,8 @@ def obtener_calculos():
         "unidad_dist_corta": unidad_dist_corta,
         "tamano": tamano,
         "altura_mira": altura_mira,
+        "desv_aire": desv_aire,
+        "factor_gravedad": factor_gravedad,
         "velocidad_ref": velocidad_ref,
         "unidad_tam_corta": unidad_tam_corta,
         "mrad_exacto": mrad_exacto,
@@ -321,26 +338,36 @@ def obtener_calculos():
         "y_rel_vals": y_rel_vals,
         "y_proyectil_vals": y_proyectil_vals,
         "y_ajuste_vals": y_ajuste_vals,
+        "z_aire_vals": z_aire_vals,
         "max_y": max_y,
         "min_y": min_y,
+        "max_z": max_z,
+        "min_z": min_z,
     }
 
 
 def render_simulacion_instantanea_html(d):
-    """Dibuja la gráfica animada (Canvas 60 FPS) Y las 3 tarjetas juntas en un solo bloque HTML para carga en 0 ms."""
+    """Renderiza vista de perfil + vista superior sincronizadas y las 3 tarjetas inferiores en un solo bloque."""
     t = d["t"]
     payload = {
         "xVals": d["x_vals"],
         "yVals": d["y_proyectil_vals"],
+        "zVals": d["z_aire_vals"],
         "distancia": d["distancia"],
         "tamano": d["tamano"],
         "alturaMira": d["altura_mira"],
+        "desvAire": d["desv_aire"],
         "minY": d["min_y"],
         "maxY": d["max_y"],
+        "minZ": d["min_z"],
+        "maxZ": d["max_z"],
         "uDist": d["unidad_dist_corta"],
         "uTam": d["unidad_tam_corta"],
         "lblX": t["eje_x"],
         "lblY": t["eje_y"],
+        "lblZ": t["eje_z"],
+        "lblPerfil": t["vista_perfil"],
+        "lblSuperior": t["vista_superior"],
         "lblMira": t["linea_mira"],
         "lblTray": t["trayectoria_proyectil"],
         "lblProy": t["proyectil_movil"],
@@ -354,7 +381,7 @@ def render_simulacion_instantanea_html(d):
       <meta charset="utf-8" />
       <style>
         * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
-        body {{ background: #000000; color: #ffffff; margin: 0; padding-bottom: 8px; }}
+        body {{ background: #000000; color: #ffffff; margin: 0; padding-bottom: 10px; }}
         .sim-card {{
           background: #0b0b0e;
           border: 1px solid #26262e;
@@ -368,16 +395,32 @@ def render_simulacion_instantanea_html(d):
           gap: 18px;
           font-size: 11px;
           color: #d4d4d8;
-          margin-bottom: 8px;
+          margin-bottom: 10px;
         }}
         .legend-item {{ display: flex; align-items: center; gap: 6px; }}
         .swatch {{ display: inline-block; width: 14px; height: 2px; border-radius: 2px; }}
-        canvas {{
-          width: 100%;
-          height: 330px;
-          display: block;
+        .views-grid {{
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px;
+        }}
+        .view-box {{
           background: #070709;
           border: 1px solid #1e1e26;
+          border-radius: 8px;
+          padding: 10px;
+        }}
+        .view-title {{
+          font-size: 12px;
+          font-weight: 500;
+          color: #e4e4e7;
+          margin-bottom: 6px;
+        }}
+        canvas {{
+          width: 100%;
+          height: 270px;
+          display: block;
+          background: #070709;
           border-radius: 6px;
         }}
         .controls {{
@@ -441,7 +484,18 @@ def render_simulacion_instantanea_html(d):
           <div class="legend-item"><span class="swatch" style="background:rgba(56,189,248,0.45);"></span>{t["trayectoria_proyectil"]}</div>
           <div class="legend-item"><span class="swatch" style="background:#facc15;"></span>{t["proyectil_movil"]}</div>
         </div>
-        <canvas id="simCanvas"></canvas>
+
+        <div class="views-grid">
+          <div class="view-box">
+            <div class="view-title">{t["vista_perfil"]}</div>
+            <canvas id="sideCanvas"></canvas>
+          </div>
+          <div class="view-box">
+            <div class="view-title">{t["vista_superior"]}</div>
+            <canvas id="topCanvas"></canvas>
+          </div>
+        </div>
+
         <div class="controls">
           <button class="btn btn-primary" id="btnPlay">▶ {t["play_label"]}</button>
           <button class="btn" id="btnPause">⏸ {t["pausa_label"]}</button>
@@ -463,76 +517,79 @@ def render_simulacion_instantanea_html(d):
         </div>
         <div class="metric-card">
           <div class="metric-label">{t["desv_final_label"]}</div>
-          <div class="metric-value">{d["desv_total_unidad"]:g} {d["unidad_tam_corta"]}</div>
-          <div class="metric-caption">{t["desv_final_desc"]} {d["tamano"]:g} + {d["altura_mira"]:g} {d["unidad_tam_corta"]}</div>
+          <div class="metric-value">{d["desv_total_unidad"]:g} / {d["desv_aire"]:g} {d["unidad_tam_corta"]}</div>
+          <div class="metric-caption">{t["desv_final_desc"]} {d["tamano"]:g}+{d["altura_mira"]:g} / {d["desv_aire"]:g} {d["unidad_tam_corta"]}</div>
         </div>
       </div>
 
       <script>
         const D = {data_json};
-        const canvas = document.getElementById("simCanvas");
-        const ctx = canvas.getContext("2d");
+        const sideCanvas = document.getElementById("sideCanvas");
+        const topCanvas = document.getElementById("topCanvas");
+        const sideCtx = sideCanvas.getContext("2d");
+        const topCtx = topCanvas.getContext("2d");
         const progText = document.getElementById("progText");
 
-        let progress = 0; // 0 .. 1
+        let progress = 0;
         let playing = false;
         let lastTime = null;
         const durationMs = 1800;
 
-        function resizeCanvas() {{
+        function setupCanvas(canvas) {{
           const rect = canvas.getBoundingClientRect();
           const dpr = window.devicePixelRatio || 1;
           canvas.width = Math.max(1, Math.floor(rect.width * dpr));
           canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+          const ctx = canvas.getContext("2d");
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          draw(rect.width, rect.height);
+          return {{ ctx, w: rect.width, h: rect.height }};
         }}
 
-        function draw(w, h) {{
+        function drawSingleView(ctx, w, h, seriesVals, minVal, maxVal, yAxisLabel, originVal, targetVal) {{
           ctx.clearRect(0, 0, w, h);
 
-          const padL = 56, padR = 26, padT = 20, padB = 42;
+          const padL = 52, padR = 20, padT = 14, padB = 38;
           const plotW = w - padL - padR;
           const plotH = h - padT - padB;
 
           const xMin = -D.distancia * 0.025;
           const xMax = D.distancia * 1.06;
-          const rY = Math.max(D.maxY - D.minY, 2.0);
-          const yMin = D.minY - rY * 0.22;
-          const yMax = D.maxY + rY * 0.28;
+          const rV = Math.max(maxVal - minVal, 2.0);
+          const vMin = minVal - rV * 0.22;
+          const vMax = maxVal + rV * 0.28;
 
           const mapX = x => padL + ((x - xMin) / (xMax - xMin)) * plotW;
-          const mapY = y => padT + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+          const mapV = v => padT + plotH - ((v - vMin) / (vMax - vMin)) * plotH;
 
-          // Cuadrícula sutil
+          // Cuadrícula
           ctx.strokeStyle = "#1a1a22";
           ctx.lineWidth = 1;
-          ctx.font = "11px sans-serif";
+          ctx.font = "10px sans-serif";
           ctx.fillStyle = "#8a8a98";
 
-          for (let i = 0; i <= 5; i++) {{
-            const yVal = yMin + (i / 5) * (yMax - yMin);
-            const py = mapY(yVal);
-            ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + plotW, py); ctx.stroke();
+          for (let i = 0; i <= 4; i++) {{
+            const vVal = vMin + (i / 4) * (vMax - vMin);
+            const pv = mapV(vVal);
+            ctx.beginPath(); ctx.moveTo(padL, pv); ctx.lineTo(padL + plotW, pv); ctx.stroke();
             ctx.textAlign = "right"; ctx.textBaseline = "middle";
-            ctx.fillText(yVal.toFixed(1), padL - 8, py);
+            ctx.fillText(vVal.toFixed(1), padL - 6, pv);
           }}
-          for (let i = 0; i <= 5; i++) {{
-            const xVal = (i / 5) * D.distancia;
+          for (let i = 0; i <= 4; i++) {{
+            const xVal = (i / 4) * D.distancia;
             const px = mapX(xVal);
             ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + plotH); ctx.stroke();
             ctx.textAlign = "center"; ctx.textBaseline = "top";
-            ctx.fillText(Math.round(xVal), px, padT + plotH + 8);
+            ctx.fillText(Math.round(xVal), px, padT + plotH + 6);
           }}
 
           // Títulos de ejes
           ctx.fillStyle = "#e4e4e7";
           ctx.textAlign = "center";
-          ctx.fillText(`${{D.lblX}} (${{D.uDist}})`, padL + plotW / 2, h - 14);
+          ctx.fillText(`${{D.lblX}} (${{D.uDist}})`, padL + plotW / 2, h - 12);
           ctx.save();
-          ctx.translate(14, padT + plotH / 2);
+          ctx.translate(13, padT + plotH / 2);
           ctx.rotate(-Math.PI / 2);
-          ctx.fillText(`${{D.lblY}} (${{D.uTam}})`, 0, 0);
+          ctx.fillText(`${{yAxisLabel}} (${{D.uTam}})`, 0, 0);
           ctx.restore();
 
           // Línea vertical del objetivo
@@ -543,13 +600,13 @@ def render_simulacion_instantanea_html(d):
           ctx.beginPath(); ctx.moveTo(tx, padT); ctx.lineTo(tx, padT + plotH); ctx.stroke();
           ctx.restore();
 
-          // Línea de mira (y = 0)
-          const y0 = mapY(0);
+          // Línea central de referencia (0)
+          const v0 = mapV(0);
           ctx.save();
-          ctx.setLineDash([6, 4]);
+          ctx.setLineDash([5, 4]);
           ctx.strokeStyle = "#4a4a55";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(mapX(0), y0); ctx.lineTo(tx, y0); ctx.stroke();
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.moveTo(mapX(0), v0); ctx.lineTo(tx, v0); ctx.stroke();
           ctx.restore();
 
           // Guía tenue de trayectoria
@@ -557,61 +614,67 @@ def render_simulacion_instantanea_html(d):
           ctx.lineWidth = 2;
           ctx.beginPath();
           for (let i = 0; i < D.xVals.length; i++) {{
-            const px = mapX(D.xVals[i]), py = mapY(D.yVals[i]);
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            const px = mapX(D.xVals[i]), pv = mapV(seriesVals[i]);
+            if (i === 0) ctx.moveTo(px, pv); else ctx.lineTo(px, pv);
           }}
           ctx.stroke();
 
-          // Índice actual del proyectil
+          // Posición interpolada del proyectil
           const maxIdx = D.xVals.length - 1;
           const exactIdx = progress * maxIdx;
           const idx = Math.floor(exactIdx);
           const frac = exactIdx - idx;
           const currX = idx >= maxIdx ? D.xVals[maxIdx] : D.xVals[idx] + (D.xVals[idx + 1] - D.xVals[idx]) * frac;
-          const currY = idx >= maxIdx ? D.yVals[maxIdx] : D.yVals[idx] + (D.yVals[idx + 1] - D.yVals[idx]) * frac;
+          const currV = idx >= maxIdx ? seriesVals[maxIdx] : seriesVals[idx] + (seriesVals[idx + 1] - seriesVals[idx]) * frac;
 
-          // Halo y rastro recorrido
+          // Rastro animado
           if (progress > 0) {{
             ctx.beginPath();
             for (let i = 0; i <= idx; i++) {{
-              const px = mapX(D.xVals[i]), py = mapY(D.yVals[i]);
-              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+              const px = mapX(D.xVals[i]), pv = mapV(seriesVals[i]);
+              if (i === 0) ctx.moveTo(px, pv); else ctx.lineTo(px, pv);
             }}
-            ctx.lineTo(mapX(currX), mapY(currY));
+            ctx.lineTo(mapX(currX), mapV(currV));
 
             ctx.strokeStyle = "rgba(250, 204, 21, 0.22)";
-            ctx.lineWidth = 8;
+            ctx.lineWidth = 7;
             ctx.lineCap = "round";
             ctx.stroke();
 
             ctx.strokeStyle = "#facc15";
-            ctx.lineWidth = 2.6;
+            ctx.lineWidth = 2.5;
             ctx.stroke();
           }}
 
           // Marcador origen
           ctx.strokeStyle = "#71717a";
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(mapX(0), mapY(-D.alturaMira), 4.5, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(mapX(0), mapV(originVal), 4, 0, Math.PI * 2); ctx.stroke();
 
-          // Marcador impacto (X blanca)
-          const ix = tx, iy = mapY(D.tamano);
+          // Marcador impacto
+          const ix = tx, iv = mapV(targetVal);
           ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 2.4;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.moveTo(ix - 6, iy - 6); ctx.lineTo(ix + 6, iy + 6);
-          ctx.moveTo(ix + 6, iy - 6); ctx.lineTo(ix - 6, iy + 6);
+          ctx.moveTo(ix - 5, iv - 5); ctx.lineTo(ix + 5, iv + 5);
+          ctx.moveTo(ix + 5, iv - 5); ctx.lineTo(ix - 5, iv + 5);
           ctx.stroke();
 
-          // Proyectil en vuelo (halo + núcleo)
-          const bx = mapX(currX), by = mapY(currY);
+          // Proyectil en vuelo
+          const bx = mapX(currX), bv = mapV(currV);
           ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
-          ctx.beginPath(); ctx.arc(bx, by, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(bx, bv, 10, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = "#fef08a";
           ctx.strokeStyle = "#facc15";
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(bx, bv, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }}
 
+        function drawAll() {{
+          const s = setupCanvas(sideCanvas);
+          const tView = setupCanvas(topCanvas);
+          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.tamano);
+          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.desvAire);
           progText.textContent = `${{Math.round(progress * 100)}}%`;
         }}
 
@@ -621,8 +684,7 @@ def render_simulacion_instantanea_html(d):
           const dt = ts - lastTime;
           lastTime = ts;
           progress = Math.min(1, progress + dt / durationMs);
-          const rect = canvas.getBoundingClientRect();
-          draw(rect.width, rect.height);
+          drawAll();
           if (progress < 1) {{
             requestAnimationFrame(step);
           }} else {{
@@ -649,12 +711,11 @@ def render_simulacion_instantanea_html(d):
           playing = false;
           lastTime = null;
           progress = 0;
-          const rect = canvas.getBoundingClientRect();
-          draw(rect.width, rect.height);
+          drawAll();
         }});
 
-        window.addEventListener("resize", resizeCanvas);
-        resizeCanvas();
+        window.addEventListener("resize", drawAll);
+        drawAll();
       </script>
     </body>
     </html>
@@ -805,6 +866,21 @@ if st.session_state["pagina"] == "principal":
                 )
 
                 st.number_input(
+                    t["desv_aire"],
+                    step=0.5,
+                    key="input_desv_aire",
+                    help=t["desv_aire_help"]
+                )
+
+                st.number_input(
+                    t["factor_gravedad"],
+                    min_value=0.1,
+                    step=0.1,
+                    key="input_factor_gravedad",
+                    help=t["factor_gravedad_help"]
+                )
+
+                st.number_input(
                     t["velocidad_ref"],
                     min_value=1.0,
                     step=25.0,
@@ -874,7 +950,6 @@ else:
                 on_click=volver_a_principal
             )
 
-        # Gráfica + botones + 3 tarjetas renderizados en el mismo HTML (0 ms de salto o desfase)
         components.html(
             render_simulacion_instantanea_html(d),
             height=620,
