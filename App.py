@@ -170,12 +170,15 @@ TEXTOS = {
             "1/8 MOA (0.125 MOA)",
             "1/2 MOA (0.50 MOA)"
         ],
-        "mrad_label": "Corrección MRAD",
-        "moa_label": "Corrección MOA",
+        "elev_titulo": "Elevación (Arriba / Abajo)",
+        "deriva_titulo": "Deriva / Viento (Izquierda / Derecha)",
+        "desv_radial_label": "Desviación radial total",
+        "desv_radial_nota": "Dato informativo (hipotenusa de Y y Z); no se convierte a clics de torreta.",
         "equiv_mrad": "1 MRAD =",
         "equiv_moa": "1 MOA =",
-        "clics_titulo": "Ajuste de Torreta",
         "clics_unidad": "clics",
+        "clics_01_mrad": "Clics (0.1 MRAD):",
+        "clics_025_moa": "Clics (1/4 MOA):",
         "clics_exacto": "Exacto:",
         "eje_x": "Distancia",
         "eje_y": "Desviación vertical",
@@ -256,7 +259,7 @@ TEXTOS = {
         "altitud_label": "Altitude (m ASL)",
         "altitud_help": "Elevation above sea level; higher altitude means thinner air.",
         "viento_vel_label": "Wind speed (m/s)",
-        "viento_vel_help": "Magnitud of wind acting along the trajectory.",
+        "viento_vel_help": "Magnitude of wind acting along the trajectory.",
         "viento_ang_label": "Wind angle (°)",
         "viento_ang_help": "0° = headwind, 90° = crosswind from right, 180° = tailwind, 270° = from left.",
         "angulo_tiro_label": "Shot angle (°)",
@@ -266,10 +269,10 @@ TEXTOS = {
         "dir_ajuste_label": "Correction direction",
         "dir_ajuste_help": "Indicates which direction to adjust impact on the scope.",
         "dir_ajuste_opciones": [
-            "Up / Right",
-            "Up / Left",
-            "Down / Right",
-            "Down / Left"
+            "Arriba / Derecha",
+            "Arriba / Izquierda",
+            "Abajo / Derecha",
+            "Abajo / Izquierda"
         ],
         "torreta": "Turret click value",
         "torreta_help": "How much the point of impact shifts per single click of your scope turret.",
@@ -280,12 +283,15 @@ TEXTOS = {
             "1/8 MOA (0.125 MOA)",
             "1/2 MOA (0.50 MOA)"
         ],
-        "mrad_label": "MRAD Correction",
-        "moa_label": "MOA Correction",
+        "elev_titulo": "Elevation (Arriba / Abajo)",
+        "deriva_titulo": "Windage / Drift (Izquierda / Derecha)",
+        "desv_radial_label": "Desviación radial total",
+        "desv_radial_nota": "Informational only (hypotenuse of Y and Z); not converted to turret clicks.",
         "equiv_mrad": "1 MRAD =",
         "equiv_moa": "1 MOA =",
-        "clics_titulo": "Turret Adjustment",
         "clics_unidad": "clicks",
+        "clics_01_mrad": "Clicks (0.1 MRAD):",
+        "clics_025_moa": "Clicks (1/4 MOA):",
         "clics_exacto": "Exact:",
         "eje_x": "Distance",
         "eje_y": "Vertical offset",
@@ -368,8 +374,8 @@ EXPLICACIONES_PARAMETROS = {
             "items": [
                 ("**Ángulo de tiro (°):** Inclinación del disparo hacia arriba (`+`) o hacia abajo (`-`). Escala la gravedad perpendicular a la línea de tiro mediante $\\cos(\\theta)$."),
                 ("**Distancia de cero:** Distancia a la que el proyectil cruza la línea de mira ($y = 0$). El modelo calcula el ángulo de elevación necesario para lograr ese cruce."),
-                ("**Dirección de corrección:** Etiqueta de referencia de hacia dónde deseas mover el impacto en la mira."),
-                ("**Valor por clic:** Paso angular de tu torreta (`0.1 MRAD`, `0.05 MRAD`, `1/4 MOA`, `1/8 MOA` o `1/2 MOA`) para estimar los clics necesarios."),
+                ("**Dirección de corrección:** Asigna los componentes vertical (`Arriba` / `Abajo`) a Elevación y horizontal (`Derecha` / `Izquierda`) a Deriva, mostrando el sentido real para llevar el impacto al centro."),
+                ("**Valor por clic:** Paso angular de tu torreta (`0.1 MRAD`, `0.05 MRAD`, `1/4 MOA`, `1/8 MOA` o `1/2 MOA`) para estimar los clics de cada eje por separado."),
             ],
         },
     ],
@@ -406,8 +412,8 @@ EXPLICACIONES_PARAMETROS = {
             "items": [
                 ("**Shot angle (°):** Uphill (`+`) or downhill (`-`) tilt. Scales perpendicular gravity by $\\cos(\\theta)$."),
                 ("**Zero distance:** Range where the bullet crosses the line of sight ($y = 0$). The solver computes the elevation angle for that zero."),
-                ("**Correction direction:** Reference label indicating which way you want to shift impact on the optic."),
-                ("**Turret click value:** Angular value per click (`0.1 MRAD`, `0.05 MRAD`, `1/4 MOA`, `1/8 MOA`, or `1/2 MOA`) used to estimate clicks."),
+                ("**Correction direction:** Assigns vertical (`Arriba` / `Abajo`) to Elevation and horizontal (`Derecha` / `Izquierda`) to Windage, aligned with moving impact to target center."),
+                ("**Turret click value:** Angular value per click (`0.1 MRAD`, `0.05 MRAD`, `1/4 MOA`, `1/8 MOA`, or `1/2 MOA`) for independent axis clicks."),
             ],
         },
     ],
@@ -666,6 +672,28 @@ def resolver_angulo_cero(
     return 0.5 * (low + high)
 
 
+def parsear_direccion_entrada(dir_ajuste: str):
+    """Extrae los componentes vertical (Arriba/Abajo) y horizontal (Derecha/Izquierda) seleccionados."""
+    partes = [p.strip() for p in dir_ajuste.split("/")]
+    vert_sel = partes[0] if len(partes) > 0 and partes[0] in ("Arriba", "Abajo") else "Arriba"
+    horiz_sel = partes[1] if len(partes) > 1 and partes[1] in ("Derecha", "Izquierda") else "Derecha"
+    return vert_sel, horiz_sel
+
+
+def calcular_clics_eje(mrad_val: float, moa_val: float, idx_torreta: int) -> float:
+    """Calcula los clics para un eje dado según el paso de torreta seleccionado."""
+    if idx_torreta == 0:
+        return mrad_val / 0.1
+    elif idx_torreta == 1:
+        return mrad_val / 0.05
+    elif idx_torreta == 2:
+        return moa_val / 0.25
+    elif idx_torreta == 3:
+        return moa_val / 0.125
+    else:
+        return moa_val / 0.50
+
+
 def obtener_calculos():
     idioma = st.session_state["idioma"]
     t = TEXTOS[idioma]
@@ -748,32 +776,58 @@ def obtener_calculos():
     y_final_m = y_final_u / factor_m_a_unidad_tam
     z_final_m = z_final_u / factor_m_a_unidad_tam
 
-    angulo_elev_rad = math.atan(y_final_m / max(dist_m, 1.0))
-    angulo_deriva_rad = math.atan(z_final_m / max(dist_m, 1.0))
+    vert_sel, horiz_sel = parsear_direccion_entrada(dir_ajuste)
 
-    desv_combinada_m = math.hypot(y_final_m, z_final_m)
-    angulo_rad = math.atan(desv_combinada_m / max(dist_m, 1.0))
-    mrad_exacto = angulo_rad * 1000.0
-    moa_exacto = math.degrees(angulo_rad) * 60.0
+    # Sentido real necesario para llevar el impacto al centro del blanco
+    if abs(y_final_m) < 1e-6:
+        dir_elev_real = vert_sel
+    else:
+        dir_elev_real = "Arriba" if y_final_m < 0.0 else "Abajo"
+
+    if abs(z_final_m) < 1e-6:
+        dir_deriva_real = horiz_sel
+    else:
+        dir_deriva_real = "Izquierda" if z_final_m > 0.0 else "Derecha"
+
+    # Eje 1: Elevación (únicamente desviación vertical Y)
+    angulo_elev_rad = math.atan(abs(y_final_m) / max(dist_m, 1.0))
+    mrad_elev = angulo_elev_rad * 1000.0
+    moa_elev = math.degrees(angulo_elev_rad) * 60.0
+    clics_elev_01_mrad = mrad_elev / 0.1
+    clics_elev_025_moa = moa_elev / 0.25
+    clics_elev_sel = calcular_clics_eje(mrad_elev, moa_elev, idx_torreta)
+
+    # Eje 2: Deriva / Viento (únicamente desviación lateral Z)
+    angulo_deriva_rad = math.atan(abs(z_final_m) / max(dist_m, 1.0))
+    mrad_deriva = angulo_deriva_rad * 1000.0
+    moa_deriva = math.degrees(angulo_deriva_rad) * 60.0
+    clics_deriva_01_mrad = mrad_deriva / 0.1
+    clics_deriva_025_moa = moa_deriva / 0.25
+    clics_deriva_sel = calcular_clics_eje(mrad_deriva, moa_deriva, idx_torreta)
+
+    # Desviación radial total (solo dato informativo, sin clics de torreta)
+    desv_radial_m = math.hypot(y_final_m, z_final_m)
+    desv_radial_u = desv_radial_m * factor_m_a_unidad_tam
+    angulo_radial_rad = math.atan(desv_radial_m / max(dist_m, 1.0))
+    mrad_radial = angulo_radial_rad * 1000.0
+    moa_radial = math.degrees(angulo_radial_rad) * 60.0
 
     valor_1_mrad_cm = (dist_m * math.tan(0.001)) * 100.0
     valor_1_moa_cm = (dist_m * math.tan(math.radians(1.0 / 60.0))) * 100.0
 
     if idx_torreta == 0:
-        clics = mrad_exacto / 0.1
         angulo_clic_elev_rad = round(angulo_elev_rad * 1000.0 / 0.1) * 0.1 * 0.001
     elif idx_torreta == 1:
-        clics = mrad_exacto / 0.05
         angulo_clic_elev_rad = round(angulo_elev_rad * 1000.0 / 0.05) * 0.05 * 0.001
     elif idx_torreta == 2:
-        clics = moa_exacto / 0.25
         angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.25) * 0.25 / 60.0)
     elif idx_torreta == 3:
-        clics = moa_exacto / 0.125
         angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.125) * 0.125 / 60.0)
     else:
-        clics = moa_exacto / 0.50
         angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.50) * 0.50 / 60.0)
+
+    signo_elev = 1.0 if dir_elev_real == "Arriba" else -1.0
+    angulo_clic_elev_con_signo = signo_elev * angulo_clic_elev_rad
 
     muestras_sin_viento, _, _, _ = simular_tramo_3d(
         dist_objetivo_m=dist_m,
@@ -795,7 +849,7 @@ def obtener_calculos():
 
     y_ajuste_vals = []
     for i, m in enumerate(muestras):
-        ajuste_u = (m["x_m"] * math.tan(angulo_clic_elev_rad)) * factor_m_a_unidad_tam
+        ajuste_u = (m["x_m"] * math.tan(angulo_clic_elev_con_signo)) * factor_m_a_unidad_tam
         y_ajuste_vals.append(y_proyectil_vals[i] - ajuste_u)
 
     max_y = max([tamano, 0.0] + y_proyectil_vals + y_ajuste_vals + [1.0])
@@ -825,15 +879,27 @@ def obtener_calculos():
         "angulo_tiro": angulo_tiro,
         "cero_dist": cero_dist,
         "dir_ajuste": dir_ajuste,
+        "vert_sel": vert_sel,
+        "horiz_sel": horiz_sel,
+        "dir_elev_real": dir_elev_real,
+        "dir_deriva_real": dir_deriva_real,
         "torreta_label": torreta_label,
         "unidad_tam_corta": unidad_tam_corta,
-        "mrad_exacto": mrad_exacto,
-        "moa_exacto": moa_exacto,
-        "mrad_elev": math.degrees(angulo_elev_rad) * 60.0 * 0.0290888,
-        "mrad_deriva": angulo_deriva_rad * 1000.0,
+        "mrad_elev": mrad_elev,
+        "moa_elev": moa_elev,
+        "clics_elev_01_mrad": clics_elev_01_mrad,
+        "clics_elev_025_moa": clics_elev_025_moa,
+        "clics_elev_sel": clics_elev_sel,
+        "mrad_deriva": mrad_deriva,
+        "moa_deriva": moa_deriva,
+        "clics_deriva_01_mrad": clics_deriva_01_mrad,
+        "clics_deriva_025_moa": clics_deriva_025_moa,
+        "clics_deriva_sel": clics_deriva_sel,
+        "desv_radial_u": desv_radial_u,
+        "mrad_radial": mrad_radial,
+        "moa_radial": moa_radial,
         "valor_1_mrad_cm": valor_1_mrad_cm,
         "valor_1_moa_cm": valor_1_moa_cm,
-        "clics": clics,
         "tiempo_vuelo_s": tiempo_vuelo_s,
         "y_final_u": y_final_u,
         "z_final_u": z_final_u,
@@ -1054,9 +1120,9 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
     resumen = (
         f"Distancia actual: {d['distancia']:g} {d['unidad_dist_corta']} | Cero: {d['cero_dist']:g} {d['unidad_dist_corta']} | "
         f"v0: {d['velocidad_ref']:g} m/s | BC: {d['bc']:.3f} ({d['drag_tabla']}) | "
-        f"Desviación vertical final: {d['y_final_u']:.2f} {d['unidad_tam_corta']} | "
-        f"Deriva lateral: {d['z_final_u']:.2f} {d['unidad_tam_corta']} | "
-        f"MRAD: {d['mrad_exacto']:.2f} | MOA: {d['moa_exacto']:.2f} | Clics: {round(d['clics'])} | "
+        f"Elevación ({d['dir_elev_real']}): {d['mrad_elev']:.2f} MRAD / {d['moa_elev']:.2f} MOA | "
+        f"Deriva ({d['dir_deriva_real']}): {d['mrad_deriva']:.2f} MRAD / {d['moa_deriva']:.2f} MOA | "
+        f"Desviación radial total: {d['mrad_radial']:.2f} MRAD / {d['moa_radial']:.2f} MOA | "
         f"Simulación sugerida: dist={dist_sim_m:.0f} m, t={t_prev:.2f} s, v_final={v_prev:.1f} m/s, y_final={y_prev_m:.2f} m"
     )
 
@@ -1152,8 +1218,9 @@ def generar_texto_flotante_grafica(tipo_grafica: str, d: dict) -> str:
                 f"- **Trayectoria y caída:** A **{d['distancia']:g} {d['unidad_dist_corta']}** (tiempo de vuelo **{d['tiempo_vuelo_s']:.3f} s**, "
                 f"velocidad final **{d['v_final_mps']:.1f} m/s** desde **{d['velocidad_ref']:g} m/s**), la desviación vertical final es "
                 f"**{d['y_final_u']:.2f} {d['unidad_tam_corta']}**.\n"
-                f"- **Ajuste:** Equivale a **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA** → **{round(d['clics'])} clics** "
-                f"({d['clics']:.2f} exactos, *{d['dir_ajuste']}*), con ángulo de tiro **{d['angulo_tiro']:g}°**."
+                f"- **Elevación independiente:** **{d['mrad_elev']:.3f} MRAD** / **{d['moa_elev']:.3f} MOA** → "
+                f"**{d['clics_elev_01_mrad']:.1f} clics** (0.1 MRAD) / **{d['clics_elev_025_moa']:.1f} clics** (1/4 MOA) "
+                f"hacia **{d['dir_elev_real']}** (ángulo de tiro **{d['angulo_tiro']:g}°**)."
             )
         return (
             f"**Side profile reading with active values:**\n"
@@ -1162,8 +1229,9 @@ def generar_texto_flotante_grafica(tipo_grafica: str, d: dict) -> str:
             f"- **Trajectory & drop:** At **{d['distancia']:g} {d['unidad_dist_corta']}** (flight time **{d['tiempo_vuelo_s']:.3f} s**, "
             f"final speed **{d['v_final_mps']:.1f} m/s** from **{d['velocidad_ref']:g} m/s**), final vertical offset is "
             f"**{d['y_final_u']:.2f} {d['unidad_tam_corta']}**.\n"
-            f"- **Adjustment:** Equals **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA** → **{round(d['clics'])} clicks** "
-            f"({d['clics']:.2f} exact, *{d['dir_ajuste']}*), shot angle **{d['angulo_tiro']:g}°**."
+            f"- **Independent elevation:** **{d['mrad_elev']:.3f} MRAD** / **{d['moa_elev']:.3f} MOA** → "
+            f"**{d['clics_elev_01_mrad']:.1f} clicks** (0.1 MRAD) / **{d['clics_elev_025_moa']:.1f} clicks** (1/4 MOA) "
+            f"toward **{d['dir_elev_real']}**, shot angle **{d['angulo_tiro']:g}°**."
         )
     else:
         if es:
@@ -1172,16 +1240,18 @@ def generar_texto_flotante_grafica(tipo_grafica: str, d: dict) -> str:
                 f"- **Viento y atmósfera:** Viento de **{d['viento_vel']:g} m/s** en ángulo **{d['viento_ang']:g}°**, "
                 f"temperatura **{d['temp_c']:g} °C**, altitud **{d['altitud_m']:g} m s.n.m.** y densidad de aire **{d['densidad_aire']:.3f} kg/m³**.\n"
                 f"- **Proyectil:** Coeficiente **{d['bc']:.3f}** bajo curva **{d['drag_tabla']}**.\n"
-                f"- **Deriva lateral final:** A **{d['distancia']:g} {d['unidad_dist_corta']}**, la desviación lateral es "
-                f"**{d['z_final_u']:.2f} {d['unidad_tam_corta']}** (corrección total combinada: **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA**)."
+                f"- **Deriva independiente:** A **{d['distancia']:g} {d['unidad_dist_corta']}**, la deriva lateral es "
+                f"**{d['z_final_u']:.2f} {d['unidad_tam_corta']}** → **{d['mrad_deriva']:.3f} MRAD** / **{d['moa_deriva']:.3f} MOA** "
+                f"(**{d['clics_deriva_01_mrad']:.1f} clics** a 0.1 MRAD / **{d['clics_deriva_025_moa']:.1f} clics** a 1/4 MOA hacia **{d['dir_deriva_real']}**)."
             )
         return (
             f"**Top-down wind drift reading with active values:**\n"
             f"- **Wind & atmosphere:** Wind **{d['viento_vel']:g} m/s** at **{d['viento_ang']:g}°**, "
             f"temperature **{d['temp_c']:g} °C**, altitude **{d['altitud_m']:g} m ASL**, air density **{d['densidad_aire']:.3f} kg/m³**.\n"
             f"- **Projectile:** BC **{d['bc']:.3f}** with **{d['drag_tabla']}** drag function.\n"
-            f"- **Final lateral drift:** At **{d['distancia']:g} {d['unidad_dist_corta']}**, lateral drift is "
-            f"**{d['z_final_u']:.2f} {d['unidad_tam_corta']}** (combined correction: **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA**)."
+            f"- **Independent windage:** At **{d['distancia']:g} {d['unidad_dist_corta']}**, lateral drift is "
+            f"**{d['z_final_u']:.2f} {d['unidad_tam_corta']}** → **{d['mrad_deriva']:.3f} MRAD** / **{d['moa_deriva']:.3f} MOA** "
+            f"(**{d['clics_deriva_01_mrad']:.1f} clicks** at 0.1 MRAD / **{d['clics_deriva_025_moa']:.1f} clicks** at 1/4 MOA toward **{d['dir_deriva_real']}**)."
         )
 
 
@@ -1290,8 +1360,10 @@ def render_simulacion_instantanea_html(d):
         "maxY": d["max_y"],
         "minZ": d["min_z"],
         "maxZ": d["max_z"],
-        "mradFinal": round(d["mrad_exacto"], 2),
-        "moaFinal": round(d["moa_exacto"], 2),
+        "mradElev": round(d["mrad_elev"], 2),
+        "moaElev": round(d["moa_elev"], 2),
+        "mradDeriva": round(d["mrad_deriva"], 2),
+        "moaDeriva": round(d["moa_deriva"], 2),
         "uDist": d["unidad_dist_corta"],
         "uTam": d["unidad_tam_corta"],
         "lblX": t["eje_x"],
@@ -1430,7 +1502,7 @@ def render_simulacion_instantanea_html(d):
           <div class="legend-item"><span class="swatch" style="background:rgba(56,189,248,0.45);"></span>{t["trayectoria_proyectil"]}</div>
           <div class="legend-item"><span class="swatch" style="background:#facc15;"></span>{t["proyectil_movil"]}</div>
           <div class="legend-item"><span class="swatch" style="background:#ef4444; height:3px;"></span>{"Cruce / Coincidencia" if es else "Cross / Match"}</div>
-          <div class="legend-item"><span class="target-dot"></span>{t["objetivo_label"]} ({d["moa_exacto"]:.2f} MOA / {d["mrad_exacto"]:.2f} MRAD)</div>
+          <div class="legend-item"><span class="target-dot"></span>{t["objetivo_label"]}</div>
         </div>
 
         <div class="views-grid">
@@ -1464,12 +1536,12 @@ def render_simulacion_instantanea_html(d):
         <div class="metric-card">
           <div class="metric-label">{t["dist_recorrida_label"]}</div>
           <div class="metric-value">{d["distancia"]:g} {d["unidad_dist_corta"]}</div>
-          <div class="metric-caption">{t["dist_recorrida_desc"]} {d["cero_dist"]:g} {d["unidad_dist_corta"]} ({d["elevacion_cero_moa"]:.2f} MOA) · {t["dir_ajuste_label"]}: {d["dir_ajuste"]}</div>
+          <div class="metric-caption">{t["dist_recorrida_desc"]} {d["cero_dist"]:g} {d["unidad_dist_corta"]} ({d["elevacion_cero_moa"]:.2f} MOA) · {t["dir_ajuste_label"]}: {d["dir_elev_real"]} / {d["dir_deriva_real"]}</div>
         </div>
         <div class="metric-card">
           <div class="metric-label">{t["desv_final_label"]}</div>
           <div class="metric-value">{d["y_final_u"]:.1f} / {d["z_final_u"]:.1f} {d["unidad_tam_corta"]}</div>
-          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {d["angulo_tiro"]:g}°</div>
+          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {t["angulo_tiro"]:g}°</div>
         </div>
       </div>
 
@@ -1487,7 +1559,6 @@ def render_simulacion_instantanea_html(d):
         const normalDurationMs = 1800;
         const slowDurationMs = 3600;
 
-        // Detecta puntos donde ambas gráficas coinciden en valor o se cruzan en el mismo tramo horizontal
         function findSharedCrossings() {{
           const crossings = [];
           const n = Math.min(D.yVals.length, D.zVals.length);
@@ -1498,12 +1569,7 @@ def render_simulacion_instantanea_html(d):
           for (let i = 0; i < n; i++) {{
             const diffNorm = Math.abs(D.yVals[i] - D.zVals[i]) / Math.max(spanY, spanZ);
             if (diffNorm <= tolNorm) {{
-              crossings.push({{
-                idx: i,
-                x: D.xVals[i],
-                y: D.yVals[i],
-                z: D.zVals[i]
-              }});
+              crossings.push({{ idx: i, x: D.xVals[i], y: D.yVals[i], z: D.zVals[i] }});
             }} else if (i > 0) {{
               const prevDiff = D.yVals[i - 1] - D.zVals[i - 1];
               const currDiff = D.yVals[i] - D.zVals[i];
@@ -1513,26 +1579,14 @@ def render_simulacion_instantanea_html(d):
                 const xC = D.xVals[i - 1] + (D.xVals[i] - D.xVals[i - 1]) * tFrac;
                 const yC = D.yVals[i - 1] + (D.yVals[i] - D.yVals[i - 1]) * tFrac;
                 const zC = D.zVals[i - 1] + (D.zVals[i] - D.zVals[i - 1]) * tFrac;
-                crossings.push({{
-                  idx: i,
-                  x: xC,
-                  y: yC,
-                  z: zC
-                }});
+                crossings.push({{ idx: i, x: xC, y: yC, z: zC }});
               }}
             }}
           }}
 
-          // Siempre incluir el punto final de llegada al objetivo como punto común de llegada
           const lastIdx = n - 1;
-          crossings.push({{
-            idx: lastIdx,
-            x: D.xVals[lastIdx],
-            y: D.yVals[lastIdx],
-            z: D.zVals[lastIdx]
-          }});
+          crossings.push({{ idx: lastIdx, x: D.xVals[lastIdx], y: D.yVals[lastIdx], z: D.zVals[lastIdx] }});
 
-          // Consolidar cruces cercanos en x
           const filtered = [];
           const minGapX = Math.max(D.distancia * 0.04, 0.5);
           for (const c of crossings) {{
@@ -1649,7 +1703,6 @@ def render_simulacion_instantanea_html(d):
           }}
           ctx.stroke();
 
-          // Marcar con línea roja los puntos donde ambas gráficas coinciden o se cruzan
           for (const c of sharedCrossings) {{
             const cx = mapX(c.x);
             const valAtCross = crossSeriesVals[c.idx] !== undefined ? crossSeriesVals[c.idx] : targetVal;
@@ -1747,9 +1800,10 @@ def render_simulacion_instantanea_html(d):
         function drawAll() {{
           const s = setupCanvas(sideCanvas);
           const tView = setupCanvas(topCanvas);
-          const badge = `${{D.moaFinal}} MOA / ${{D.mradFinal}} MRAD`;
-          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.yFinal, badge, D.yVals);
-          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.zFinal, D.lblObj, D.zVals);
+          const sideBadge = `Elev: ${{D.moaElev}} MOA / ${{D.mradElev}} MRAD`;
+          const topBadge = `Deriva: ${{D.moaDeriva}} MOA / ${{D.mradDeriva}} MRAD`;
+          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.yFinal, sideBadge, D.yVals);
+          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.zFinal, topBadge, D.zVals);
           progText.textContent = `${{Math.round(progress * 100)}}%`;
           updateNarration();
         }}
@@ -1879,7 +1933,7 @@ def construir_grafica_principal(d):
         ),
         text=[
             t["punto_origen"],
-            f"{d['y_final_u']:.1f} {d['unidad_tam_corta']} ({d['mrad_exacto']:.2f} MRAD / {d['moa_exacto']:.2f} MOA)"
+            f"{d['y_final_u']:.1f} {d['unidad_tam_corta']} ({d['mrad_elev']:.2f} MRAD / {d['moa_elev']:.2f} MOA · {d['dir_elev_real']})"
         ],
         textposition=["top right", "top left"],
         textfont=dict(size=10, color="#ffffff"),
@@ -1953,7 +2007,7 @@ def construir_grafica_superior(d):
         ),
         text=[
             t["punto_origen"],
-            f"{d['z_final_u']:.1f} {d['unidad_tam_corta']}"
+            f"{d['z_final_u']:.1f} {d['unidad_tam_corta']} ({d['mrad_deriva']:.2f} MRAD / {d['moa_deriva']:.2f} MOA · {d['dir_deriva_real']})"
         ],
         textposition=["top right", "top left"],
         textfont=dict(size=10, color="#ffffff"),
@@ -2005,11 +2059,11 @@ def render_pagina_manual(idioma: str):
         st.divider()
         render_explicacion_parametros("Español")
         st.divider()
-        st.markdown("### 2. Unidades angulares y clics")
+        st.markdown("### 2. Unidades angulares y clics por eje")
         st.markdown(
-            "- **MRAD (milirradianes):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ a $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ a $100\\text{ m}$).\n"
-            "- **MOA (minutos de arco):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ a $100\\text{ m}$, o $\\approx 1.047\\text{ in}$ a $100\\text{ yd}$).\n"
-            "- **Clics de torreta:** Se calculan dividiendo la corrección angular exacta entre el valor por clic seleccionado."
+            "- **MRAD (milirradianes):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ a $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ a $100\\text{ m}$). Paso estándar: **1 clic = 0.1 MRAD**.\n"
+            "- **MOA (minutos de arco):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ a $100\\text{ m}$, o $\\approx 1.047\\text{ in}$ a $100\\text{ yd}$). Paso estándar: **1 clic = 1/4 MOA = 0.25 MOA**.\n"
+            "- **Ejes independientes:** Elevación y Deriva se calculan por separado con su propio sentido para llevar el impacto al centro del blanco; la hipotenusa se informa aparte como **Desviación radial total** sin convertirla a clics."
         )
         st.divider()
         st.markdown("### 3. Alcance y limitaciones del modelo")
@@ -2028,11 +2082,11 @@ def render_pagina_manual(idioma: str):
         st.divider()
         render_explicacion_parametros("English")
         st.divider()
-        st.markdown("### 2. Angular Units & Turret Clicks")
+        st.markdown("### 2. Angular Units & Turret Clicks per Axis")
         st.markdown(
-            "- **MRAD (milliradians):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ at $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ at $100\\text{ m}$).\n"
-            "- **MOA (minutes of angle):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ at $100\\text{ m}$, or $\\approx 1.047\\text{ in}$ at $100\\text{ yd}$).\n"
-            "- **Turret Clicks:** Computed by dividing the angular correction by the selected click value."
+            "- **MRAD (milliradians):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ at $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ at $100\\text{ m}$). Standard step: **1 click = 0.1 MRAD**.\n"
+            "- **MOA (minutes of angle):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ at $100\\text{ m}$, or $\\approx 1.047\\text{ in}$ at $100\\text{ yd}$). Standard step: **1 click = 1/4 MOA = 0.25 MOA**.\n"
+            "- **Independent Axes:** Elevation and Windage are computed separately with their true direction toward target center; the hypotenuse is shown separately as **Desviación radial total** without click conversion."
         )
         st.divider()
         st.markdown("### 3. Model Scope & Limitations")
@@ -2144,7 +2198,8 @@ if st.session_state["pagina"] == "principal":
             with col_titulo:
                 st.title(t["titulo"])
                 st.caption(
-                    f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** · "
+                    f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** "
+                    f"(Real: **{d['dir_elev_real']} / {d['dir_deriva_real']}**) · "
                     f"Cero: **{d['cero_dist']:g} {d['unidad_dist_corta']}** ({d['elevacion_cero_moa']:.2f} MOA)"
                 )
             with col_botones:
@@ -2187,19 +2242,75 @@ if st.session_state["pagina"] == "principal":
                     )
                     render_texto_flotante_grafica("flotante_superior", "superior", d)
 
-            r_col1, r_col2, r_col3 = st.columns(3)
-            with r_col1:
+            # Fila 1: Elevación (Y) y Deriva / Viento (Z) en dos ejes independientes
+            e_col1, e_col2 = st.columns(2, gap="medium")
+            with e_col1:
                 with st.container(border=True):
-                    st.metric(label=t["mrad_label"], value=f"{d['mrad_exacto']:.3f} MRAD")
-                    st.caption(f"{t['equiv_mrad']} {d['valor_1_mrad_cm']:.2f} cm · {d['dir_ajuste']}")
-            with r_col2:
+                    st.subheader(t["elev_titulo"])
+                    st.markdown(f"**Dirección real al centro:** `{d['dir_elev_real']}` · *Entrada vertical: `{d['vert_sel']}`*")
+                    c_m1, c_m2 = st.columns(2)
+                    with c_m1:
+                        st.metric(
+                            label=f"MRAD · {d['dir_elev_real']}",
+                            value=f"{d['mrad_elev']:.3f} MRAD"
+                        )
+                        st.caption(
+                            f"{t['clics_01_mrad']} **{round(d['clics_elev_01_mrad'])}** {t['clics_unidad']} "
+                            f"({t['clics_exacto']} {d['clics_elev_01_mrad']:.2f}) · {t['equiv_mrad']} {d['valor_1_mrad_cm']:.2f} cm"
+                        )
+                    with c_m2:
+                        st.metric(
+                            label=f"MOA · {d['dir_elev_real']}",
+                            value=f"{d['moa_elev']:.3f} MOA"
+                        )
+                        st.caption(
+                            f"{t['clics_025_moa']} **{round(d['clics_elev_025_moa'])}** {t['clics_unidad']} "
+                            f"({t['clics_exacto']} {d['clics_elev_025_moa']:.2f}) · {t['equiv_moa']} {d['valor_1_moa_cm']:.2f} cm"
+                        )
+                    st.caption(
+                        f"Torreta seleccionada ({d['torreta_label']}): **{round(d['clics_elev_sel'])}** {t['clics_unidad']} "
+                        f"({t['clics_exacto']} {d['clics_elev_sel']:.2f}) · Desviación Y: **{d['y_final_u']:.2f} {d['unidad_tam_corta']}**"
+                    )
+
+            with e_col2:
                 with st.container(border=True):
-                    st.metric(label=t["moa_label"], value=f"{d['moa_exacto']:.3f} MOA")
-                    st.caption(f"{t['equiv_moa']} {d['valor_1_moa_cm']:.2f} cm · {d['dir_ajuste']}")
-            with r_col3:
-                with st.container(border=True):
-                    st.metric(label=t["clics_titulo"], value=f"{round(d['clics'])} {t['clics_unidad']}")
-                    st.caption(f"{t['clics_exacto']} {d['clics']:.2f} · {d['dir_ajuste']}")
+                    st.subheader(t["deriva_titulo"])
+                    st.markdown(f"**Dirección real al centro:** `{d['dir_deriva_real']}` · *Entrada horizontal: `{d['horiz_sel']}`*")
+                    c_d1, c_d2 = st.columns(2)
+                    with c_d1:
+                        st.metric(
+                            label=f"MRAD · {d['dir_deriva_real']}",
+                            value=f"{d['mrad_deriva']:.3f} MRAD"
+                        )
+                        st.caption(
+                            f"{t['clics_01_mrad']} **{round(d['clics_deriva_01_mrad'])}** {t['clics_unidad']} "
+                            f"({t['clics_exacto']} {d['clics_deriva_01_mrad']:.2f}) · {t['equiv_mrad']} {d['valor_1_mrad_cm']:.2f} cm"
+                        )
+                    with c_d2:
+                        st.metric(
+                            label=f"MOA · {d['dir_deriva_real']}",
+                            value=f"{d['moa_deriva']:.3f} MOA"
+                        )
+                        st.caption(
+                            f"{t['clics_025_moa']} **{round(d['clics_deriva_025_moa'])}** {t['clics_unidad']} "
+                            f"({t['clics_exacto']} {d['clics_deriva_025_moa']:.2f}) · {t['equiv_moa']} {d['valor_1_moa_cm']:.2f} cm"
+                        )
+                    st.caption(
+                        f"Torreta seleccionada ({d['torreta_label']}): **{round(d['clics_deriva_sel'])}** {t['clics_unidad']} "
+                        f"({t['clics_exacto']} {d['clics_deriva_sel']:.2f}) · Desviación Z: **{d['z_final_u']:.2f} {d['unidad_tam_corta']}**"
+                    )
+
+            # Fila 2: Desviación radial total (solo dato informativo, sin clics de torreta)
+            with st.container(border=True):
+                st.markdown(f"**{t['desv_radial_label']}**")
+                st.caption(t["desv_radial_nota"])
+                rad_c1, rad_c2, rad_c3 = st.columns(3)
+                with rad_c1:
+                    st.metric(label="Magnitud radial", value=f"{d['desv_radial_u']:.2f} {d['unidad_tam_corta']}")
+                with rad_c2:
+                    st.metric(label="MRAD (radial)", value=f"{d['mrad_radial']:.3f} MRAD")
+                with rad_c3:
+                    st.metric(label="MOA (radial)", value=f"{d['moa_radial']:.3f} MOA")
 
 elif st.session_state["pagina"] == "simulacion":
     d = obtener_calculos()
@@ -2259,3 +2370,4 @@ else:
             )
 
         render_pagina_manual(st.session_state["idioma"])
+```[cite: 1]
