@@ -122,6 +122,7 @@ TEXTOS = {
         "trayectoria_proyectil": "Trayectoria proyectada",
         "trayectoria_relativa": "Desviación relativa",
         "trayectoria_corregida": "Ajuste estimado por clic",
+        "desviacion_lateral_serie": "Deriva lateral por aire",
         "proyectil_movil": "Proyectil en vuelo",
         "objetivo_label": "Objetivo",
         "punto_origen": "Origen",
@@ -190,6 +191,7 @@ TEXTOS = {
         "trayectoria_proyectil": "Projected trajectory",
         "trayectoria_relativa": "Relative offset",
         "trayectoria_corregida": "Estimated click adjustment",
+        "desviacion_lateral_serie": "Lateral wind drift",
         "proyectil_movil": "Projectile in flight",
         "objetivo_label": "Target",
         "punto_origen": "Origin",
@@ -754,6 +756,7 @@ def render_simulacion_instantanea_html(d):
 
 
 def construir_grafica_principal(d):
+    """Gráfica interactiva estática de perfil (elevación / caída) con marcador de objetivo."""
     t = d["t"]
     fig = go.Figure()
 
@@ -791,7 +794,6 @@ def construir_grafica_principal(d):
         line=dict(color="#9ca3af", width=1.6, dash="dash", shape="spline")
     ))
 
-    # Marcador de objetivo en la gráfica principal
     fig.add_trace(go.Scatter(
         x=[d["distancia"]],
         y=[d["tamano"]],
@@ -822,7 +824,7 @@ def construir_grafica_principal(d):
             f"{d['tamano']:g} {d['unidad_tam_corta']} ({d['mrad_exacto']:.2f} MRAD / {d['moa_exacto']:.2f} MOA)"
         ],
         textposition=["top right", "top left"],
-        textfont=dict(size=11, color="#ffffff"),
+        textfont=dict(size=10, color="#ffffff"),
         showlegend=False
     ))
 
@@ -831,15 +833,93 @@ def construir_grafica_principal(d):
     margen_sup = d["max_y"] + rango_y * 0.25
 
     fig.update_layout(
-        paper_bgcolor="#000000",
-        plot_bgcolor="#000000",
+        paper_bgcolor="#0b0b0e",
+        plot_bgcolor="#070709",
         font=dict(color="#aaaaaa", family="sans-serif", size=11),
         xaxis_title=dict(text=f"{t['eje_x']} ({d['unidad_dist_corta']})", font=dict(size=11, color="#ffffff")),
         yaxis_title=dict(text=f"{t['eje_y']} ({d['unidad_tam_corta']})", font=dict(size=11, color="#ffffff")),
-        yaxis=dict(range=[margen_inf, margen_sup], gridcolor="#141414", zerolinecolor="#2e2e2e", showspikes=False),
-        xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#141414", showspikes=False),
-        height=290,
-        margin=dict(l=10, r=10, t=10, b=10),
+        yaxis=dict(range=[margen_inf, margen_sup], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
+        xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#1a1a22", showspikes=False),
+        height=275,
+        margin=dict(l=12, r=12, t=12, b=12),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10, color="#cccccc")),
+        hovermode="x unified",
+        hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12))
+    )
+    return fig
+
+
+def construir_grafica_superior(d):
+    """Gráfica interactiva estática de vista superior (desviación lateral por aire) con marcador de objetivo."""
+    t = d["t"]
+    fig = go.Figure()
+
+    fig.add_trace(go.Scatter(
+        x=[0, d["distancia"]],
+        y=[0, 0],
+        mode="lines",
+        name=t["linea_mira"],
+        line=dict(color="#555555", width=1.5, dash="dot")
+    ))
+
+    fig.add_trace(go.Scatter(
+        x=d["x_vals"],
+        y=d["z_aire_vals"],
+        mode="lines",
+        name=t["desviacion_lateral_serie"],
+        line=dict(color="#facc15", width=2.4, shape="spline"),
+        fill="tozeroy",
+        fillcolor="rgba(250, 204, 21, 0.05)"
+    ))
+
+    fig.add_trace(go.Scatter(
+        x=[d["distancia"]],
+        y=[d["desv_aire"]],
+        mode="markers",
+        name=t["objetivo_label"],
+        marker=dict(
+            size=18,
+            color="rgba(248, 113, 113, 0.15)",
+            symbol="circle-open",
+            line=dict(width=2.2, color="#f87171")
+        ),
+        showlegend=True
+    ))
+
+    fig.add_trace(go.Scatter(
+        x=[0, d["distancia"]],
+        y=[0, d["desv_aire"]],
+        mode="markers+text",
+        name=t["punto_impacto"],
+        marker=dict(
+            size=[8, 13],
+            color=["#666666", "#facc15"],
+            symbol=["circle", "x-thin"],
+            line=dict(width=2.2, color="#ffffff")
+        ),
+        text=[
+            t["punto_origen"],
+            f"{d['desv_aire']:g} {d['unidad_tam_corta']}"
+        ],
+        textposition=["top right", "top left"],
+        textfont=dict(size=10, color="#ffffff"),
+        showlegend=False
+    ))
+
+    rango_z = max(d["max_z"] - d["min_z"], 2.0)
+    margen_inf_z = d["min_z"] - rango_z * 0.22
+    margen_sup_z = d["max_z"] + rango_z * 0.28
+
+    fig.update_layout(
+        paper_bgcolor="#0b0b0e",
+        plot_bgcolor="#070709",
+        font=dict(color="#aaaaaa", family="sans-serif", size=11),
+        xaxis_title=dict(text=f"{t['eje_x']} ({d['unidad_dist_corta']})", font=dict(size=11, color="#ffffff")),
+        yaxis_title=dict(text=f"{t['eje_z']} ({d['unidad_tam_corta']})", font=dict(size=11, color="#ffffff")),
+        yaxis=dict(range=[margen_inf_z, margen_sup_z], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
+        xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#1a1a22", showspikes=False),
+        height=275,
+        margin=dict(l=12, r=12, t=12, b=12),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10, color="#cccccc")),
         hovermode="x unified",
         hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12))
@@ -959,12 +1039,26 @@ if st.session_state["pagina"] == "principal":
                     on_click=ir_a_simulacion
                 )
 
-            st.plotly_chart(
-                construir_grafica_principal(d),
-                use_container_width=True,
-                config={"displayModeBar": False},
-                key="grafica_principal"
-            )
+            # Topología clara: dos gráficas interactivas estáticas lado a lado
+            g_col1, g_col2 = st.columns(2, gap="medium")
+            with g_col1:
+                with st.container(border=True):
+                    st.caption(f"**{t['vista_perfil']}**")
+                    st.plotly_chart(
+                        construir_grafica_principal(d),
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                        key="grafica_principal_perfil"
+                    )
+            with g_col2:
+                with st.container(border=True):
+                    st.caption(f"**{t['vista_superior']}**")
+                    st.plotly_chart(
+                        construir_grafica_superior(d),
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                        key="grafica_principal_superior"
+                    )
 
             r_col1, r_col2, r_col3 = st.columns(3)
             with r_col1:
