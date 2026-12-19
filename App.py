@@ -4,6 +4,8 @@ import math
 import json
 import plotly.graph_objects as go
 import os
+import urllib.request
+import urllib.error
 
 # --- FORZAR MODO OSCURO NATIVO DE STREAMLIT AL INICIO ---
 os.makedirs(".streamlit", exist_ok=True)
@@ -19,7 +21,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CSS PARA ESTILOS, MODO OSCURO Y BOTONES ---
+# --- CSS PARA ESTILOS, MODO OSCURO, BUSCADOR SUPERIOR Y TEXTO FLOTANTE ---
 st.markdown("""
     <style>
         [data-testid="stHeader"] {
@@ -30,7 +32,7 @@ st.markdown("""
             color: #ffffff;
         }
         .block-container {
-            padding-top: 2rem;
+            padding-top: 1.5rem;
             padding-left: 2rem;
             padding-right: 2rem;
         }
@@ -62,6 +64,47 @@ st.markdown("""
         [data-testid="stNumberInput"] button:focus {
             outline: none !important;
             box-shadow: none !important;
+        }
+        .ai-topbar {
+            background: linear-gradient(180deg, #111318 0%, #0b0c10 100%);
+            border: 1px solid #262a36;
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+        }
+        .ai-answer-box {
+            background: #0d1117;
+            border: 1px solid #2b3a4a;
+            border-left: 4px solid #38bdf8;
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-top: 8px;
+            margin-bottom: 14px;
+            font-size: 0.92rem;
+            line-height: 1.5;
+        }
+        .floating-chart-note {
+            position: relative;
+            background: rgba(13, 18, 28, 0.96);
+            border: 1px solid #38bdf8;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.18);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-top: 8px;
+            margin-bottom: 8px;
+            font-size: 0.86rem;
+            line-height: 1.45;
+        }
+        .floating-chart-badge {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #7dd3fc !important;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 999px;
+            padding: 2px 8px;
+            margin-bottom: 6px;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -166,7 +209,14 @@ TEXTOS = {
         "guia_param_titulo": "Guía rápida de parámetros de entrada",
         "guia_param_subtitulo": "Qué representa cada campo y cómo influye en la trayectoria y los clics.",
         "manual_titulo": "Manual de la Calculadora Balística",
-        "manual_subtitulo": "Referencia detallada de parámetros, lectura de resultados, simulación y limitaciones del modelo."
+        "manual_subtitulo": "Referencia detallada de parámetros, lectura de resultados, simulación y limitaciones del modelo.",
+        "ai_placeholder": "Pregunta cualquier cosa sobre el software, parámetros, fórmulas o valores activos...",
+        "ai_btn": "Preguntar a la IA",
+        "ai_clear": "Limpiar",
+        "ai_badge": "Asistente del Software",
+        "btn_explicar_grafica": "IA: Explicar gráfica con valores activos",
+        "btn_ocultar_grafica": "Ocultar explicación IA",
+        "flotante_badge": "Explicación IA · Valores activos"
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -266,7 +316,14 @@ TEXTOS = {
         "guia_param_titulo": "Quick Guide to Input Parameters",
         "guia_param_subtitulo": "What each parameter means and how it affects trajectory and clicks.",
         "manual_titulo": "Ballistic Calculator Manual",
-        "manual_subtitulo": "Detailed reference for parameters, outputs, simulation, and model scope."
+        "manual_subtitulo": "Detailed reference for parameters, outputs, simulation, and model scope.",
+        "ai_placeholder": "Ask anything about the software, parameters, formulas, or active values...",
+        "ai_btn": "Ask AI",
+        "ai_clear": "Clear",
+        "ai_badge": "Software Assistant",
+        "btn_explicar_grafica": "AI: Explain chart with active values",
+        "btn_ocultar_grafica": "Hide AI explanation",
+        "flotante_badge": "AI Explanation · Active values"
     }
 }
 
@@ -369,6 +426,12 @@ defaults = {
     "input_cero_dist": 100.0,
     "idx_dir_ajuste": 0,
     "idx_torreta": 0,
+    "ai_query": "",
+    "ai_respuesta": "",
+    "flotante_perfil": False,
+    "flotante_superior": False,
+    "flotante_sim_perfil": False,
+    "flotante_sim_superior": False,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -385,6 +448,10 @@ def ir_a_manual():
 
 def volver_a_principal():
     st.session_state["pagina"] = "principal"
+
+
+def toggle_flotante(clave: str):
+    st.session_state[clave] = not st.session_state.get(clave, False)
 
 
 def calcular_atmosfera(temp_c: float, altitud_m: float):
@@ -609,6 +676,7 @@ def obtener_calculos():
     cero_dist = float(st.session_state["input_cero_dist"])
     dir_ajuste = t["dir_ajuste_opciones"][st.session_state["idx_dir_ajuste"]]
     idx_torreta = st.session_state["idx_torreta"]
+    torreta_label = t["torreta_opciones"][idx_torreta]
 
     factor_dist_a_m = 1.0 if idx_dist == 0 else 0.9144
     dist_m = distancia * factor_dist_a_m
@@ -748,6 +816,7 @@ def obtener_calculos():
         "angulo_tiro": angulo_tiro,
         "cero_dist": cero_dist,
         "dir_ajuste": dir_ajuste,
+        "torreta_label": torreta_label,
         "unidad_tam_corta": unidad_tam_corta,
         "mrad_exacto": mrad_exacto,
         "moa_exacto": moa_exacto,
@@ -769,6 +838,262 @@ def obtener_calculos():
         "max_z": max_z,
         "min_z": min_z,
     }
+
+
+def _obtener_api_key_gemini() -> str:
+    try:
+        if "GEMINI_API_KEY" in st.secrets and st.secrets["GEMINI_API_KEY"]:
+            return str(st.secrets["GEMINI_API_KEY"])
+    except Exception:
+        pass
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
+def _consultar_gemini_si_disponible(pregunta: str, contexto_resumen: str, idioma: str) -> str:
+    api_key = _obtener_api_key_gemini()
+    if not api_key:
+        return ""
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={api_key}"
+    prompt_sistema = (
+        "Eres el asistente virtual integrado de una aplicación de Calculadora Balística en Streamlit. "
+        "Responde de forma clara, precisa y útil sobre el funcionamiento del software, sus parámetros, "
+        "fórmulas, gráficas, simulación y los valores activos actuales. "
+        f"Responde en el idioma seleccionado: {idioma}.\n\n"
+        f"VALORES ACTIVOS Y RESUMEN DEL SOFTWARE:\n{contexto_resumen}"
+    )
+    payload = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": f"{prompt_sistema}\n\nPregunta del usuario: {pregunta}"}
+                ]
+            }
+        ]
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            candidatos = data.get("candidates", [])
+            if candidatos:
+                partes = candidatos[0].get("content", {}).get("parts", [])
+                texto = "".join(p.get("text", "") for p in partes).strip()
+                return texto
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        return ""
+    return ""
+
+
+def responder_asistente_software(pregunta: str, d: dict) -> str:
+    q = pregunta.strip()
+    if not q:
+        return ""
+
+    resumen = (
+        f"Página actual: {st.session_state.get('pagina', 'principal')} | "
+        f"Distancia objetivo: {d['distancia']:g} {d['unidad_dist_corta']} | "
+        f"Cero: {d['cero_dist']:g} {d['unidad_dist_corta']} (elevación cero: {d['elevacion_cero_moa']:.2f} MOA) | "
+        f"Altura mira: {d['altura_mira']:g} {d['unidad_tam_corta']} | "
+        f"v0: {d['velocidad_ref']:g} m/s -> v_final: {d['v_final_mps']:.1f} m/s | "
+        f"BC: {d['bc']:.3f} ({d['drag_tabla']}) | Temp: {d['temp_c']:g} °C | Altitud: {d['altitud_m']:g} m | "
+        f"Densidad aire: {d['densidad_aire']:.3f} kg/m³ | Velocidad sonido: {d['velocidad_sonido']:.1f} m/s | "
+        f"Viento: {d['viento_vel']:g} m/s a {d['viento_ang']:g}° | Ángulo tiro: {d['angulo_tiro']:g}° | "
+        f"Desviación vertical final: {d['y_final_u']:.2f} {d['unidad_tam_corta']} | "
+        f"Deriva lateral final: {d['z_final_u']:.2f} {d['unidad_tam_corta']} | "
+        f"MRAD: {d['mrad_exacto']:.3f} | MOA: {d['moa_exacto']:.3f} | "
+        f"Clics ({d['torreta_label']}): {d['clics']:.2f} (redondeado: {round(d['clics'])}) | "
+        f"Dirección ajuste: {d['dir_ajuste']} | Tiempo vuelo: {d['tiempo_vuelo_s']:.3f} s"
+    )
+
+    respuesta_remota = _consultar_gemini_si_disponible(q, resumen, d["idioma"])
+    if respuesta_remota:
+        return respuesta_remota
+
+    ql = q.lower()
+    es = (d["idioma"] == "Español")
+
+    if any(k in ql for k in ["valor", "activo", "actual", "resumen", "estado", "parametro", "parámetro", "cuanto", "cuánto"]):
+        if es:
+            return (
+                f"**Valores activos actuales:**\n"
+                f"- **Objetivo y cero:** {d['distancia']:g} {d['unidad_dist_corta']} de distancia, cero a {d['cero_dist']:g} {d['unidad_dist_corta']} "
+                f"({d['elevacion_cero_moa']:.2f} MOA de elevación inicial) y mira a {d['altura_mira']:g} {d['unidad_tam_corta']}.\n"
+                f"- **Proyectil:** v0 = {d['velocidad_ref']:g} m/s, BC = {d['bc']:.3f} ({d['drag_tabla']}), velocidad final estimada = {d['v_final_mps']:.1f} m/s "
+                f"en {d['tiempo_vuelo_s']:.3f} s.\n"
+                f"- **Atmósfera y viento:** {d['temp_c']:g} °C, {d['altitud_m']:g} m s.n.m. (densidad {d['densidad_aire']:.3f} kg/m³, sonido {d['velocidad_sonido']:.1f} m/s), "
+                f"viento de {d['viento_vel']:g} m/s a {d['viento_ang']:g}° y ángulo de tiro {d['angulo_tiro']:g}°.\n"
+                f"- **Resultado:** Caída/desviación vertical final = {d['y_final_u']:.2f} {d['unidad_tam_corta']}, deriva lateral = {d['z_final_u']:.2f} {d['unidad_tam_corta']}, "
+                f"**{d['mrad_exacto']:.3f} MRAD**, **{d['moa_exacto']:.3f} MOA** y **{round(d['clics'])} clics** ({d['clics']:.2f} exactos, {d['dir_ajuste']})."
+            )
+        return (
+            f"**Current active values:**\n"
+            f"- **Target & zero:** {d['distancia']:g} {d['unidad_dist_corta']} range, zero at {d['cero_dist']:g} {d['unidad_dist_corta']} "
+            f"({d['elevacion_cero_moa']:.2f} MOA elevation) and sight height {d['altura_mira']:g} {d['unidad_tam_corta']}.\n"
+            f"- **Projectile:** v0 = {d['velocidad_ref']:g} m/s, BC = {d['bc']:.3f} ({d['drag_tabla']}), estimated final velocity = {d['v_final_mps']:.1f} m/s "
+            f"in {d['tiempo_vuelo_s']:.3f} s.\n"
+            f"- **Atmosphere & wind:** {d['temp_c']:g} °C, {d['altitud_m']:g} m ASL (air density {d['densidad_aire']:.3f} kg/m³, speed of sound {d['velocidad_sonido']:.1f} m/s), "
+            f"wind {d['viento_vel']:g} m/s at {d['viento_ang']:g}°, shot angle {d['angulo_tiro']:g}°.\n"
+            f"- **Outputs:** Final vertical offset = {d['y_final_u']:.2f} {d['unidad_tam_corta']}, lateral drift = {d['z_final_u']:.2f} {d['unidad_tam_corta']}, "
+            f"**{d['mrad_exacto']:.3f} MRAD**, **{d['moa_exacto']:.3f} MOA**, and **{round(d['clics'])} clicks** ({d['clics']:.2f} exact, {d['dir_ajuste']})."
+        )
+
+    if any(k in ql for k in ["clic", "moa", "mrad", "torreta", "ajuste"]):
+        if es:
+            return (
+                f"El software calcula la desviación combinada $\\sqrt{{\\Delta y^2 + \\Delta z^2}}$ a la distancia objetivo ({d['distancia']:g} {d['unidad_dist_corta']}), "
+                f"la convierte a ángulo con $\\arctan$ y la expresa en **MRAD** ({d['mrad_exacto']:.3f}) y **MOA** ({d['moa_exacto']:.3f}). "
+                f"Luego divide ese ángulo entre el paso de tu torreta (*{d['torreta_label']}*) para dar **{round(d['clics'])} clics** ({d['clics']:.2f} exactos)."
+            )
+        return (
+            f"The app computes combined offset $\\sqrt{{\\Delta y^2 + \\Delta z^2}}$ at target range ({d['distancia']:g} {d['unidad_dist_corta']}), "
+            f"converts it to angle via $\\arctan$, and shows **MRAD** ({d['mrad_exacto']:.3f}) and **MOA** ({d['moa_exacto']:.3f}). "
+            f"It then divides by your turret step (*{d['torreta_label']}*) to estimate **{round(d['clics'])} clicks** ({d['clics']:.2f} exact)."
+        )
+
+    if any(k in ql for k in ["grafica", "gráfica", "perfil", "superior", "simulacion", "simulación", "flotante", "boton", "botón"]):
+        if es:
+            return (
+                "La aplicación cuenta con dos vistas gráficas: **Vista de perfil** (muestra la línea de mira en $y=0$, la trayectoria proyectada con viento, "
+                "la caída sin viento y el ajuste estimado por clic) y **Vista superior** (muestra la deriva lateral $z$ por viento). "
+                "En **Ir a simulación** verás la animación sincronizada de ambas vistas. Además, cada gráfica tiene un botón para abrir un **texto flotante** con los valores activos."
+            )
+        return (
+            "The app provides **Side profile** (line of sight at $y=0$, trajectory with wind, no-wind drop, and click adjustment) and **Top-down view** (lateral wind drift $z$). "
+            "**Go to simulation** shows a synchronized animation of both views. Each chart also includes a button to open a **floating explanation** using active values."
+        )
+
+    if any(k in ql for k in ["cero", "bc", "arrastre", "g1", "g7", "viento", "atmosfera", "atmósfera", "altitud", "temperatura", "angulo", "ángulo", "limitacion", "limitación"]):
+        if es:
+            return (
+                "El motor resuelve primero el ángulo de elevación (`resolver_angulo_cero`) para cruzar $y=0$ en la distancia de cero "
+                f"({d['cero_dist']:g} {d['unidad_dist_corta']}), y luego integra la trayectoria 3D (`simular_tramo_3d`) considerando densidad del aire "
+                f"({d['densidad_aire']:.3f} kg/m³), velocidad del sonido ({d['velocidad_sonido']:.1f} m/s), Mach, **BC** ({d['bc']:.3f}), curva **{d['drag_tabla']}**, "
+                "viento vectorial y gravedad perpendicular escalada por $\\cos(\\theta)$. Como limitación, es un modelo simplificado sin deriva giroscópica ni Coriolis."
+            )
+        return (
+            "The solver first finds the elevation angle (`resolver_angulo_cero`) so the path crosses $y=0$ at zero range "
+            f"({d['cero_dist']:g} {d['unidad_dist_corta']}), then integrates 3D motion (`simular_tramo_3d`) using air density "
+            f"({d['densidad_aire']:.3f} kg/m³), speed of sound ({d['velocidad_sonido']:.1f} m/s), Mach, **BC** ({d['bc']:.3f}), **{d['drag_tabla']}** drag, "
+            "vector wind, and perpendicular gravity scaled by $\\cos(\\theta)$. As a limitation, spin drift and Coriolis are not modeled."
+        )
+
+    if es:
+        return (
+            f"Actualmente estás en **{st.session_state.get('pagina', 'principal')}** con objetivo a **{d['distancia']:g} {d['unidad_dist_corta']}**, "
+            f"cero a **{d['cero_dist']:g} {d['unidad_dist_corta']}**, corrección de **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA** "
+            f"(**{round(d['clics'])} clics**). Puedes preguntarme sobre cualquier parámetro, fórmula, función del código, gráfica o simulación."
+        )
+    return (
+        f"You are currently on **{st.session_state.get('pagina', 'principal')}** with target at **{d['distancia']:g} {d['unidad_dist_corta']}**, "
+        f"zero at **{d['cero_dist']:g} {d['unidad_dist_corta']}**, correction of **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA** "
+        f"(**{round(d['clics'])} clicks**). Ask me about any parameter, formula, code function, chart, or simulation."
+    )
+
+
+def generar_texto_flotante_grafica(tipo_grafica: str, d: dict) -> str:
+    es = (d["idioma"] == "Español")
+    if tipo_grafica == "perfil":
+        if es:
+            return (
+                f"**Lectura de perfil con valores activos:**\n"
+                f"- **Cero y mira:** Cero configurado a **{d['cero_dist']:g} {d['unidad_dist_corta']}** (elevación **{d['elevacion_cero_moa']:.2f} MOA**) "
+                f"con altura de mira de **{d['altura_mira']:g} {d['unidad_tam_corta']}**.\n"
+                f"- **Trayectoria y caída:** A **{d['distancia']:g} {d['unidad_dist_corta']}** (tiempo de vuelo **{d['tiempo_vuelo_s']:.3f} s**, "
+                f"velocidad final **{d['v_final_mps']:.1f} m/s** desde **{d['velocidad_ref']:g} m/s**), la desviación vertical final es "
+                f"**{d['y_final_u']:.2f} {d['unidad_tam_corta']}**.\n"
+                f"- **Ajuste:** Equivale a **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA** → **{round(d['clics'])} clics** "
+                f"({d['clics']:.2f} exactos, *{d['dir_ajuste']}*), con ángulo de tiro **{d['angulo_tiro']:g}°**."
+            )
+        return (
+            f"**Side profile reading with active values:**\n"
+            f"- **Zero & sight:** Zero at **{d['cero_dist']:g} {d['unidad_dist_corta']}** (**{d['elevacion_cero_moa']:.2f} MOA** elevation) "
+            f"and sight height **{d['altura_mira']:g} {d['unidad_tam_corta']}**.\n"
+            f"- **Trajectory & drop:** At **{d['distancia']:g} {d['unidad_dist_corta']}** (flight time **{d['tiempo_vuelo_s']:.3f} s**, "
+            f"final speed **{d['v_final_mps']:.1f} m/s** from **{d['velocidad_ref']:g} m/s**), final vertical offset is "
+            f"**{d['y_final_u']:.2f} {d['unidad_tam_corta']}**.\n"
+            f"- **Adjustment:** Equals **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA** → **{round(d['clics'])} clicks** "
+            f"({d['clics']:.2f} exact, *{d['dir_ajuste']}*), shot angle **{d['angulo_tiro']:g}°**."
+        )
+    else:
+        if es:
+            return (
+                f"**Lectura superior (deriva por viento) con valores activos:**\n"
+                f"- **Viento y atmósfera:** Viento de **{d['viento_vel']:g} m/s** en ángulo **{d['viento_ang']:g}°**, "
+                f"temperatura **{d['temp_c']:g} °C**, altitud **{d['altitud_m']:g} m s.n.m.** y densidad de aire **{d['densidad_aire']:.3f} kg/m³**.\n"
+                f"- **Proyectil:** Coeficiente **{d['bc']:.3f}** bajo curva **{d['drag_tabla']}**.\n"
+                f"- **Deriva lateral final:** A **{d['distancia']:g} {d['unidad_dist_corta']}**, la desviación lateral es "
+                f"**{d['z_final_u']:.2f} {d['unidad_tam_corta']}** (corrección total combinada: **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA**)."
+            )
+        return (
+            f"**Top-down wind drift reading with active values:**\n"
+            f"- **Wind & atmosphere:** Wind **{d['viento_vel']:g} m/s** at **{d['viento_ang']:g}°**, "
+            f"temperature **{d['temp_c']:g} °C**, altitude **{d['altitud_m']:g} m ASL**, air density **{d['densidad_aire']:.3f} kg/m³**.\n"
+            f"- **Projectile:** BC **{d['bc']:.3f}** with **{d['drag_tabla']}** drag function.\n"
+            f"- **Final lateral drift:** At **{d['distancia']:g} {d['unidad_dist_corta']}**, lateral drift is "
+            f"**{d['z_final_u']:.2f} {d['unidad_tam_corta']}** (combined correction: **{d['mrad_exacto']:.3f} MRAD** / **{d['moa_exacto']:.3f} MOA**)."
+        )
+
+
+def render_texto_flotante_grafica(clave_estado: str, tipo_grafica: str, d: dict):
+    t = d["t"]
+    activa = st.session_state.get(clave_estado, False)
+    etiqueta_btn = t["btn_ocultar_grafica"] if activa else t["btn_explicar_grafica"]
+    st.button(
+        etiqueta_btn,
+        key=f"btn_{clave_estado}",
+        use_container_width=True,
+        on_click=toggle_flotante,
+        args=(clave_estado,)
+    )
+    if activa:
+        texto_md = generar_texto_flotante_grafica(tipo_grafica, d)
+        st.markdown(
+            f'<div class="floating-chart-note"><div class="floating-chart-badge">{t["flotante_badge"]}</div></div>',
+            unsafe_allow_html=True
+        )
+        st.markdown(texto_md)
+
+
+def render_buscador_ia_superior(d: dict):
+    t = d["t"]
+    st.markdown('<div class="ai-topbar">', unsafe_allow_html=True)
+    st.caption(f"**{t['ai_badge']}**")
+    c_in, c_ask, c_clr = st.columns([6.5, 1.8, 1.2], gap="small")
+    with c_in:
+        pregunta = st.text_input(
+            t["ai_badge"],
+            value=st.session_state["ai_query"],
+            placeholder=t["ai_placeholder"],
+            label_visibility="collapsed",
+            key="input_buscador_ia"
+        )
+    with c_ask:
+        enviar = st.button(t["ai_btn"], use_container_width=True, key="btn_enviar_ia")
+    with c_clr:
+        limpiar = st.button(t["ai_clear"], use_container_width=True, key="btn_limpiar_ia")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    if limpiar:
+        st.session_state["ai_query"] = ""
+        st.session_state["ai_respuesta"] = ""
+        st.rerun()
+
+    if enviar and pregunta.strip():
+        st.session_state["ai_query"] = pregunta.strip()
+        st.session_state["ai_respuesta"] = responder_asistente_software(pregunta.strip(), d)
+
+    if st.session_state["ai_respuesta"]:
+        st.markdown(
+            f'<div class="ai-answer-box"><div class="floating-chart-badge">{t["ai_badge"]}</div></div>',
+            unsafe_allow_html=True
+        )
+        st.markdown(st.session_state["ai_respuesta"])
 
 
 def render_simulacion_instantanea_html(d):
@@ -1310,4 +1635,297 @@ def construir_grafica_superior(d):
         xaxis_title=dict(text=f"{t['eje_x']} ({d['unidad_dist_corta']})", font=dict(size=11, color="#ffffff")),
         yaxis_title=dict(text=f"{t['eje_z']} ({d['unidad_tam_corta']})", font=dict(size=11, color="#ffffff")),
         yaxis=dict(range=[d["min_z"] - rango_z * 0.22, d["max_z"] + rango_z * 0.28], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
-        xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#1a1a22", showspikes=
+        xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#1a1a22", showspikes=False),
+        height=275,
+        margin=dict(l=12, r=12, t=12, b=12),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=10, color="#cccccc")),
+        hovermode="x unified",
+        hoverlabel=dict(bgcolor="#121212", font=dict(color="#ffffff", size=12))
+    )
+    return fig
+
+
+def render_explicacion_parametros(idioma: str):
+    t = TEXTOS[idioma]
+    bloques = EXPLICACIONES_PARAMETROS[idioma]
+    with st.container(border=True):
+        st.subheader(t["guia_param_titulo"])
+        st.caption(t["guia_param_subtitulo"])
+        cols = st.columns(2, gap="medium")
+        for idx, bloque in enumerate(bloques):
+            with cols[idx % 2]:
+                st.markdown(f"**{bloque['seccion']}**")
+                for desc in bloque["items"]:
+                    st.markdown(f"- {desc}")
+
+
+def render_pagina_manual(idioma: str):
+    t = TEXTOS[idioma]
+    if idioma == "Español":
+        st.markdown("### 1. Flujo de uso")
+        st.markdown(
+            "- **Parámetros:** Configura distancia, unidad, mira, proyectil (`v0`, `BC`, `G1`/`G7`), atmósfera/viento y cero.\n"
+            "- **Gráficas principales:** Observa la vista de perfil (elevación, cero y caída) y la vista superior (deriva lateral por viento).\n"
+            "- **Simulación:** Usa el botón **Ir a simulación** para ver la animación sincronizada de ambas vistas.\n"
+            "- **Manual:** Esta pantalla reúne la referencia de parámetros, unidades y alcance del modelo."
+        )
+        st.divider()
+        render_explicacion_parametros("Español")
+        st.divider()
+        st.markdown("### 2. Unidades angulares y clics")
+        st.markdown(
+            "- **MRAD (milirradianes):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ a $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ a $100\\text{ m}$).\n"
+            "- **MOA (minutos de arco):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ a $100\\text{ m}$, o $\\approx 1.047\\text{ in}$ a $100\\text{ yd}$).\n"
+            "- **Clics de torreta:** Se calculan dividiendo la corrección angular exacta entre el valor por clic seleccionado."
+        )
+        st.divider()
+        st.markdown("### 3. Alcance y limitaciones del modelo")
+        st.markdown(
+            "- El modelo resuelve el ángulo de elevación para la distancia de cero e integra la trayectoria 3D con velocidad relativa al aire, Mach y atmósfera.\n"
+            "- Es un modelo simplificado: no incorpora tablas oficiales de fabricantes, deriva giroscópica (*spin drift*) ni efecto Coriolis, por lo que no reemplaza pruebas reales ni calculadoras balísticas certificadas."
+        )
+    else:
+        st.markdown("### 1. Workflow")
+        st.markdown(
+            "- **Parameters:** Set distance, units, optic height, projectile (`v0`, `BC`, `G1`/`G7`), atmosphere/wind, and zero.\n"
+            "- **Main Charts:** Inspect the side profile (drop, zero, and angle) and top-down view (lateral wind drift).\n"
+            "- **Simulation:** Click **Go to simulation** for a synchronized dual-view animation.\n"
+            "- **Manual:** This view provides parameter descriptions, angular units, and model scope."
+        )
+        st.divider()
+        render_explicacion_parametros("English")
+        st.divider()
+        st.markdown("### 2. Angular Units & Turret Clicks")
+        st.markdown(
+            "- **MRAD (milliradians):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ at $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ at $100\\text{ m}$).\n"
+            "- **MOA (minutes of angle):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ at $100\\text{ m}$, or $\\approx 1.047\\text{ in}$ at $100\\text{ yd}$).\n"
+            "- **Turret Clicks:** Computed by dividing the angular correction by the selected click value."
+        )
+        st.divider()
+        st.markdown("### 3. Model Scope & Limitations")
+        st.markdown(
+            "- The solver finds the zero elevation angle and integrates a 3D trajectory with relative airspeed, Mach drag scaling, and atmospheric density.\n"
+            "- It remains a simplified model without official manufacturer drag tables, spin drift, or Coriolis effects, so it should not replace verified range data."
+        )
+
+
+pagina_slot = st.empty()
+
+if st.session_state["pagina"] == "principal":
+    with pagina_slot.container():
+        t = TEXTOS[st.session_state["idioma"]]
+        col_param, col_main = st.columns([1, 4], gap="large")
+
+        with col_param:
+            with st.container(border=True):
+                idioma = st.selectbox(
+                    t["idioma_label"],
+                    ["Español", "English"],
+                    index=0 if st.session_state["idioma"] == "Español" else 1,
+                    help=t["idioma_help"]
+                )
+                st.session_state["idioma"] = idioma
+                t = TEXTOS[idioma]
+
+                st.divider()
+                st.header(t["panel_entrada"])
+
+                # 1. Objetivo y mira
+                st.caption(f"**{t['sec_objetivo']}**")
+                idx_dist = st.selectbox(
+                    t["unidad_dist"],
+                    range(len(t["unidades_dist_opciones"])),
+                    index=st.session_state["idx_dist"],
+                    format_func=lambda x: t["unidades_dist_opciones"][x],
+                    help=t["unidad_dist_help"]
+                )
+                st.session_state["idx_dist"] = idx_dist
+
+                st.number_input(t["distancia"], min_value=1.0, step=10.0, key="input_distancia", help=t["distancia_help"])
+
+                idx_tam = st.selectbox(
+                    t["unidad_tam"],
+                    range(len(t["unidades_tam_opciones"])),
+                    index=st.session_state["idx_tam"],
+                    format_func=lambda x: t["unidades_tam_opciones"][x],
+                    help=t["unidad_tam_help"]
+                )
+                st.session_state["idx_tam"] = idx_tam
+
+                st.number_input(t["tamano"], step=0.5, key="input_tamano", help=t["tamano_help"])
+                st.number_input(t["altura_mira"], min_value=0.0, step=0.5, key="input_altura_mira", help=t["altura_mira_help"])
+
+                st.divider()
+                # 2. Proyectil y arrastre
+                st.caption(f"**{t['sec_proyectil']}**")
+                st.number_input(t["velocidad_ref"], min_value=50.0, step=25.0, key="input_velocidad_ref", help=t["velocidad_ref_help"])
+                st.number_input(t["bc_label"], min_value=0.05, max_value=1.50, step=0.01, format="%.3f", key="input_bc", help=t["bc_help"])
+
+                idx_drag = st.selectbox(
+                    t["drag_label"],
+                    range(len(t["drag_opciones"])),
+                    index=st.session_state["idx_drag"],
+                    format_func=lambda x: t["drag_opciones"][x],
+                    help=t["drag_help"]
+                )
+                st.session_state["idx_drag"] = idx_drag
+
+                st.divider()
+                # 3. Atmósfera y viento
+                st.caption(f"**{t['sec_atmosfera']}**")
+                st.number_input(t["temp_label"], min_value=-50.0, max_value=60.0, step=1.0, key="input_temp", help=t["temp_help"])
+                st.number_input(t["altitud_label"], min_value=-500.0, max_value=6000.0, step=50.0, key="input_altitud", help=t["altitud_help"])
+                st.number_input(t["viento_vel_label"], min_value=0.0, max_value=50.0, step=0.5, key="input_viento_vel", help=t["viento_vel_help"])
+                st.number_input(t["viento_ang_label"], min_value=0.0, max_value=360.0, step=15.0, key="input_viento_ang", help=t["viento_ang_help"])
+
+                st.divider()
+                # 4. Ángulo de tiro, cero y ajuste
+                st.caption(f"**{t['sec_tiro_cero']}**")
+                st.number_input(t["angulo_tiro_label"], min_value=-60.0, max_value=60.0, step=1.0, key="input_angulo_tiro", help=t["angulo_tiro_help"])
+                st.number_input(t["cero_dist_label"], min_value=1.0, step=10.0, key="input_cero_dist", help=t["cero_dist_help"])
+
+                idx_dir = st.selectbox(
+                    t["dir_ajuste_label"],
+                    range(len(t["dir_ajuste_opciones"])),
+                    index=st.session_state["idx_dir_ajuste"],
+                    format_func=lambda x: t["dir_ajuste_opciones"][x],
+                    help=t["dir_ajuste_help"]
+                )
+                st.session_state["idx_dir_ajuste"] = idx_dir
+
+                idx_torreta = st.selectbox(
+                    t["torreta"],
+                    range(len(t["torreta_opciones"])),
+                    index=st.session_state["idx_torreta"],
+                    format_func=lambda x: t["torreta_opciones"][x],
+                    help=t["torreta_help"]
+                )
+                st.session_state["idx_torreta"] = idx_torreta
+
+        d = obtener_calculos()
+
+        with col_main:
+            render_buscador_ia_superior(d)
+
+            col_titulo, col_botones = st.columns([3.2, 1.8])
+            with col_titulo:
+                st.title(t["titulo"])
+                st.caption(
+                    f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** · "
+                    f"Cero: **{d['cero_dist']:g} {d['unidad_dist_corta']}** ({d['elevacion_cero_moa']:.2f} MOA)"
+                )
+            with col_botones:
+                st.write("")
+                b_col1, b_col2 = st.columns(2)
+                with b_col1:
+                    st.button(
+                        t["ir_simulacion"],
+                        help=t["ir_simulacion_help"],
+                        use_container_width=True,
+                        on_click=ir_a_simulacion
+                    )
+                with b_col2:
+                    st.button(
+                        t["ir_manual"],
+                        help=t["ir_manual_help"],
+                        use_container_width=True,
+                        on_click=ir_a_manual
+                    )
+
+            g_col1, g_col2 = st.columns(2, gap="medium")
+            with g_col1:
+                with st.container(border=True):
+                    st.caption(f"**{t['vista_perfil']}**")
+                    st.plotly_chart(
+                        construir_grafica_principal(d),
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                        key="grafica_principal_perfil"
+                    )
+                    render_texto_flotante_grafica("flotante_perfil", "perfil", d)
+            with g_col2:
+                with st.container(border=True):
+                    st.caption(f"**{t['vista_superior']}**")
+                    st.plotly_chart(
+                        construir_grafica_superior(d),
+                        use_container_width=True,
+                        config={"displayModeBar": False},
+                        key="grafica_principal_superior"
+                    )
+                    render_texto_flotante_grafica("flotante_superior", "superior", d)
+
+            r_col1, r_col2, r_col3 = st.columns(3)
+            with r_col1:
+                with st.container(border=True):
+                    st.metric(label=t["mrad_label"], value=f"{d['mrad_exacto']:.3f} MRAD")
+                    st.caption(f"{t['equiv_mrad']} {d['valor_1_mrad_cm']:.2f} cm · {d['dir_ajuste']}")
+            with r_col2:
+                with st.container(border=True):
+                    st.metric(label=t["moa_label"], value=f"{d['moa_exacto']:.3f} MOA")
+                    st.caption(f"{t['equiv_moa']} {d['valor_1_moa_cm']:.2f} cm · {d['dir_ajuste']}")
+            with r_col3:
+                with st.container(border=True):
+                    st.metric(label=t["clics_titulo"], value=f"{round(d['clics'])} {t['clics_unidad']}")
+                    st.caption(f"{t['clics_exacto']} {d['clics']:.2f} · {d['dir_ajuste']}")
+
+            st.write("")
+            render_explicacion_parametros(d["idioma"])
+
+elif st.session_state["pagina"] == "simulacion":
+    d = obtener_calculos()
+    t = d["t"]
+    with pagina_slot.container():
+        render_buscador_ia_superior(d)
+
+        col_enc, col_botones = st.columns([3.2, 1.8])
+        with col_enc:
+            st.title(t["sim_titulo"])
+            st.caption(t["sim_subtitulo"])
+        with col_botones:
+            st.write("")
+            b_col1, b_col2 = st.columns(2)
+            with b_col1:
+                st.button(
+                    t["volver_principal"],
+                    use_container_width=True,
+                    on_click=volver_a_principal
+                )
+            with b_col2:
+                st.button(
+                    t["ir_manual"],
+                    help=t["ir_manual_help"],
+                    use_container_width=True,
+                    on_click=ir_a_manual
+                )
+
+        components.html(
+            render_simulacion_instantanea_html(d),
+            height=620,
+            scrolling=False
+        )
+
+        f_col1, f_col2 = st.columns(2, gap="medium")
+        with f_col1:
+            render_texto_flotante_grafica("flotante_sim_perfil", "perfil", d)
+        with f_col2:
+            render_texto_flotante_grafica("flotante_sim_superior", "superior", d)
+
+else:
+    d = obtener_calculos()
+    t = TEXTOS[st.session_state["idioma"]]
+    with pagina_slot.container():
+        render_buscador_ia_superior(d)
+
+        col_enc, col_botones = st.columns([3.5, 1.5])
+        with col_enc:
+            st.title(t["manual_titulo"])
+            st.caption(t["manual_subtitulo"])
+        with col_botones:
+            st.write("")
+            st.button(
+                t["volver_principal"],
+                use_container_width=True,
+                on_click=volver_a_principal
+            )
+
+        render_pagina_manual(st.session_state["idioma"])
