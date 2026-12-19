@@ -2370,4 +2370,3 @@ else:
             )
 
         render_pagina_manual(st.session_state["idioma"])
-```[cite: 1]
