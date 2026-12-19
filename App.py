@@ -87,7 +87,7 @@ TEXTOS = {
         "unidad_tam_help": "Unidad de medida usada para desviación, altura de mira o deriva.",
         "unidades_tam_opciones": ["Centímetros (cm)", "Milímetros (mm)", "Pulgadas (in)"],
         "tamano": "Desviación o tamaño ref.",
-        "tamano_help": "Referencia de desviación vertical u objetivo en la unidad elegida.",
+        "tamano_help": "Referencia visual o límite vertical en la unidad elegida.",
         "altura_mira": "Altura de la mira",
         "altura_mira_help": "Distancia vertical entre el eje del cañón y el centro de la mira.",
         "velocidad_ref": "Velocidad inicial v0 (m/s)",
@@ -149,6 +149,8 @@ TEXTOS = {
         "punto_impacto": "Impacto",
         "ir_simulacion": "Ir a simulación",
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
+        "ir_manual": "Manual de uso",
+        "ir_manual_help": "Abre el manual completo con la guía de parámetros, fórmulas y lectura de gráficas.",
         "volver_principal": "Volver a parámetros",
         "sim_titulo": "Simulación de Trayectoria",
         "sim_subtitulo": "Vista dual sincronizada (perfil y superior) con elevación de cero y viento vectorial.",
@@ -160,7 +162,11 @@ TEXTOS = {
         "dist_recorrida_label": "Distancia total",
         "dist_recorrida_desc": "Cero:",
         "desv_final_label": "Caída / Deriva final",
-        "desv_final_desc": "Densidad aire:"
+        "desv_final_desc": "Densidad aire:",
+        "guia_param_titulo": "Guía rápida de parámetros de entrada",
+        "guia_param_subtitulo": "Qué representa cada campo y cómo influye en la trayectoria y los clics.",
+        "manual_titulo": "Manual de la Calculadora Balística",
+        "manual_subtitulo": "Referencia detallada de parámetros, lectura de resultados, simulación y limitaciones del modelo."
     },
     "English": {
         "idioma_label": "Idioma / Language",
@@ -181,7 +187,7 @@ TEXTOS = {
         "unidad_tam_help": "Unit of measurement used for offset, sight height, or wind drift.",
         "unidades_tam_opciones": ["Centimeters (cm)", "Millimeters (mm)", "Inches (in)"],
         "tamano": "Offset / size ref.",
-        "tamano_help": "Vertical offset or target reference in the chosen unit.",
+        "tamano_help": "Visual reference or vertical scale boundary in the chosen unit.",
         "altura_mira": "Sight height",
         "altura_mira_help": "Vertical distance between bore centerline and optic centerline.",
         "velocidad_ref": "Muzzle velocity v0 (m/s)",
@@ -196,7 +202,7 @@ TEXTOS = {
         "altitud_label": "Altitude (m ASL)",
         "altitud_help": "Elevation above sea level; higher altitude means thinner air.",
         "viento_vel_label": "Wind speed (m/s)",
-        "viento_vel_help": "Wind speed acting along the trajectory.",
+        "viento_vel_help": "Magnitud of wind acting along the trajectory.",
         "viento_ang_label": "Wind angle (°)",
         "viento_ang_help": "0° = headwind, 90° = crosswind from right, 180° = tailwind, 270° = from left.",
         "angulo_tiro_label": "Shot angle (°)",
@@ -243,6 +249,8 @@ TEXTOS = {
         "punto_impacto": "Impact",
         "ir_simulacion": "Go to simulation",
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
+        "ir_manual": "User Manual",
+        "ir_manual_help": "Opens the full manual with parameter guide, formulas, and chart reading.",
         "volver_principal": "Back to parameters",
         "sim_titulo": "Trajectory Simulation",
         "sim_subtitulo": "Synchronized dual view (side & top-down) with zero elevation and vector wind.",
@@ -254,8 +262,91 @@ TEXTOS = {
         "dist_recorrida_label": "Total distance",
         "dist_recorrida_desc": "Zero:",
         "desv_final_label": "Final drop / drift",
-        "desv_final_desc": "Air density:"
+        "desv_final_desc": "Air density:",
+        "guia_param_titulo": "Quick Guide to Input Parameters",
+        "guia_param_subtitulo": "What each parameter means and how it affects trajectory and clicks.",
+        "manual_titulo": "Ballistic Calculator Manual",
+        "manual_subtitulo": "Detailed reference for parameters, outputs, simulation, and model scope."
     }
+}
+
+EXPLICACIONES_PARAMETROS = {
+    "Español": [
+        {
+            "seccion": "Objetivo y mira",
+            "items": [
+                ("**Unidad de distancia:** Define si las distancias (objetivo y cero) se trabajan en metros (`m`) o yardas (`yd`)."),
+                ("**Distancia al objetivo:** Distancia horizontal/lineal desde el punto de disparo hasta el blanco en la unidad seleccionada."),
+                ("**Unidad de desviación:** Unidad (`cm`, `mm` o `in`) usada para expresar la altura de mira, caída vertical y deriva lateral."),
+                ("**Desviación o tamaño ref.:** Referencia vertical en la unidad elegida para ayudar a encuadrar el rango vertical de la gráfica de perfil."),
+                ("**Altura de la mira:** Distancia vertical entre el centro del ánima del cañón y el eje óptico de la mira. El proyectil sale por debajo de la línea de mira y sube hacia ella según el ángulo de elevación."),
+            ],
+        },
+        {
+            "seccion": "Proyectil y arrastre",
+            "items": [
+                ("**Velocidad inicial v0 (m/s):** Velocidad de salida del proyectil en la boca del cañón. Condiciona el tiempo de vuelo y la energía/velocidad remanente."),
+                ("**Coeficiente balístico (BC):** Medida de la capacidad del proyectil para conservar velocidad frente al aire. Un BC mayor implica menor desaceleración."),
+                ("**Función de arrastre (G1 / G7):** Curva aerodinámica de referencia. **G1** suele asociarse a proyectiles tradicionales/base plana y **G7** a proyectiles modernos aerodinámicos de cola de bote (*boat-tail*)."),
+            ],
+        },
+        {
+            "seccion": "Atmósfera y viento",
+            "items": [
+                ("**Temperatura (°C):** Influye en la densidad del aire y en la velocidad del sonido. A mayor temperatura, el aire es menos denso y la velocidad del sonido aumenta."),
+                ("**Altitud (m s.n.m.):** Elevación sobre el nivel del mar. A mayor altitud, menor presión y densidad del aire, lo que reduce el frenado aerodinámico."),
+                ("**Velocidad del viento (m/s):** Rapidez de la masa de aire. Afecta tanto la deriva lateral como el componente axial (frente o cola) sobre la velocidad relativa del proyectil."),
+                ("**Ángulo del viento (°):** Dirección del viento respecto al disparo: `0°` = de frente, `90°` = desde la derecha, `180°` = de cola, `270°` = desde la izquierda."),
+            ],
+        },
+        {
+            "seccion": "Ángulo, cero y ajuste",
+            "items": [
+                ("**Ángulo de tiro (°):** Inclinación del disparo hacia arriba (`+`) o hacia abajo (`-`). Escala la gravedad perpendicular a la línea de tiro mediante $\\cos(\\theta)$."),
+                ("**Distancia de cero:** Distancia a la que el proyectil cruza la línea de mira ($y = 0$). El modelo calcula el ángulo de elevación necesario para lograr ese cruce."),
+                ("**Dirección de corrección:** Etiqueta de referencia de hacia dónde deseas mover el impacto en la mira."),
+                ("**Valor por clic:** Paso angular de tu torreta (`0.1 MRAD`, `0.05 MRAD`, `1/4 MOA`, `1/8 MOA` o `1/2 MOA`) para estimar los clics necesarios."),
+            ],
+        },
+    ],
+    "English": [
+        {
+            "seccion": "Target & optic",
+            "items": [
+                ("**Distance unit:** Sets whether target and zero ranges are entered in meters (`m`) or yards (`yd`)."),
+                ("**Target distance:** Distance from the firing position to the target in the selected unit."),
+                ("**Offset unit:** Unit (`cm`, `mm`, or `in`) used for sight height, vertical drop, and wind drift."),
+                ("**Offset / size ref.:** Vertical reference value in the selected unit used to frame the vertical scale of the side profile chart."),
+                ("**Sight height:** Vertical distance between the bore centerline and the optic centerline. The bullet starts below the line of sight and rises toward it based on elevation."),
+            ],
+        },
+        {
+            "seccion": "Projectile & drag",
+            "items": [
+                ("**Muzzle velocity v0 (m/s):** Projectile speed leaving the barrel muzzle, governing flight time and downrange velocity."),
+                ("**Ballistic coefficient (BC):** Measure of how well the projectile resists air drag; higher BC means less speed loss."),
+                ("**Drag function (G1 / G7):** Drag profile reference. **G1** fits traditional/flat-base profiles; **G7** fits modern boat-tail projectiles."),
+            ],
+        },
+        {
+            "seccion": "Atmosphere & wind",
+            "items": [
+                ("**Temperature (°C):** Affects air density and speed of sound. Higher temperature lowers air density and increases speed of sound."),
+                ("**Altitude (m ASL):** Height above sea level. Higher altitude means lower air pressure/density and less drag braking."),
+                ("**Wind speed (m/s):** Wind magnitude along the shot path, affecting lateral drift and head/tail wind relative speed."),
+                ("**Wind angle (°):** Wind direction relative to the shot: `0°` = headwind, `90°` = from right, `180°` = tailwind, `270°` = from left."),
+            ],
+        },
+        {
+            "seccion": "Shot angle, zero & adjustment",
+            "items": [
+                ("**Shot angle (°):** Uphill (`+`) or downhill (`-`) tilt. Scales perpendicular gravity by $\\cos(\\theta)$."),
+                ("**Zero distance:** Range where the bullet crosses the line of sight ($y = 0$). The solver computes the elevation angle for that zero."),
+                ("**Correction direction:** Reference label indicating which way you want to shift impact on the optic."),
+                ("**Turret click value:** Angular value per click (`0.1 MRAD`, `0.05 MRAD`, `1/4 MOA`, `1/8 MOA`, or `1/2 MOA`) used to estimate clicks."),
+            ],
+        },
+    ],
 }
 
 # --- ESTADO PERSISTENTE ---
@@ -288,6 +379,10 @@ def ir_a_simulacion():
     st.session_state["pagina"] = "simulacion"
 
 
+def ir_a_manual():
+    st.session_state["pagina"] = "manual"
+
+
 def volver_a_principal():
     st.session_state["pagina"] = "principal"
 
@@ -305,12 +400,10 @@ def calcular_atmosfera(temp_c: float, altitud_m: float):
 def factor_arrastre_mach(mach: float, drag_tabla: str) -> float:
     """Curva suave de multiplicador de arrastre según número de Mach y función G1/G7."""
     m = max(mach, 0.05)
-    # Transición transónica alrededor de Mach 1
     transonica = 1.0 + 0.48 * math.exp(-((m - 1.02) ** 2) / 0.045)
     supersonica = 0.72 + 0.22 * math.exp(-max(m - 1.2, 0.0) / 1.8)
     base_g1 = (0.35 + 0.65 * (m ** 0.35)) * transonica * supersonica
     if drag_tabla == "G7":
-        # Los proyectiles G7 mantienen menor resistencia en régimen supersónico/transónico
         return base_g1 * (0.78 if m > 0.9 else 0.88)
     return base_g1
 
@@ -343,14 +436,11 @@ def simular_tramo_3d(
     factor_densidad = densidad_aire / 1.225
     bc_seguro = max(bc, 0.05)
 
-    # Vector de viento en marco de referencia del tirador:
-    # ang=0 -> viento de frente (-vx), ang=90 -> desde la derecha (+vz), ang=180 -> de cola (+vx), ang=270 -> desde la izquierda (-vz)
     wind_rad = math.radians(viento_ang_deg)
     vwx = -viento_vel_mps * math.cos(wind_rad)
     vwz = viento_vel_mps * math.sin(wind_rad)
     vwy = 0.0
 
-    # Velocidad inicial en boca del cañón con ángulo de elevación respecto a la línea de mira
     vx = max(v0_mps * math.cos(elevacion_rad), 20.0)
     vy = v0_mps * math.sin(elevacion_rad)
     vz = 0.0
@@ -374,14 +464,12 @@ def simular_tramo_3d(
     iter_count = 0
 
     def paso_integracion(x_val, y_val, z_val, vx_val, vy_val, vz_val, t_val, h_dt):
-        # Velocidad del proyectil relativa al aire
         vrx = vx_val - vwx
         vry = vy_val - vwy
         vrz = vz_val - vwz
         v_rel = max(math.hypot(vrx, vry, vrz), 1.0)
         mach = v_rel / max(velocidad_sonido, 250.0)
 
-        # Aceleración de arrastre proporcional a v_rel^2 / BC y densidad relativa
         cd_factor = factor_arrastre_mach(mach, drag_tabla)
         k_drag = (0.00034 * cd_factor * factor_densidad) / bc_seguro
         a_drag_mag = k_drag * v_rel
@@ -479,7 +567,6 @@ def resolver_angulo_cero(
     f_low = y_en_cero(low)
     f_high = y_en_cero(high)
 
-    # Expandir límite superior si aún no supera y = 0
     expansiones = 0
     while f_high < 0.0 and expansiones < 12:
         low = high
@@ -488,7 +575,6 @@ def resolver_angulo_cero(
         f_high = y_en_cero(high)
         expansiones += 1
 
-    # Bisección para precisión sub-milimétrica
     for _ in range(32):
         mid = 0.5 * (low + high)
         f_mid = y_en_cero(mid)
@@ -544,7 +630,6 @@ def obtener_calculos():
 
     densidad_aire, velocidad_sonido = calcular_atmosfera(temp_c, altitud_m)
 
-    # 1. Resolver el ángulo de elevación real para el cero configurado
     elevacion_cero_rad = resolver_angulo_cero(
         cero_dist_m=cero_dist_m,
         v0_mps=velocidad_ref,
@@ -559,7 +644,6 @@ def obtener_calculos():
         factor_m_a_unidad_tam=factor_m_a_unidad_tam
     )
 
-    # 2. Simular la trayectoria completa hasta la distancia del objetivo con esa elevación real
     muestras, tiempo_vuelo_s, v_final_mps, _ = simular_tramo_3d(
         dist_objetivo_m=dist_m,
         v0_mps=velocidad_ref,
@@ -584,7 +668,6 @@ def obtener_calculos():
     y_final_u = y_proyectil_vals[-1]
     z_final_u = z_aire_vals[-1]
 
-    # Corrección angular vertical y lateral separadas
     y_final_m = y_final_u / factor_m_a_unidad_tam
     z_final_m = z_final_u / factor_m_a_unidad_tam
 
@@ -615,7 +698,6 @@ def obtener_calculos():
         clics = moa_exacto / 0.50
         angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.50) * 0.50 / 60.0)
 
-    # Trayectoria sin efecto de viento (referencia de caída vertical pura)
     muestras_sin_viento, _, _, _ = simular_tramo_3d(
         dist_objetivo_m=dist_m,
         v0_mps=velocidad_ref,
@@ -646,6 +728,7 @@ def obtener_calculos():
 
     return {
         "t": t,
+        "idioma": idioma,
         "distancia": distancia,
         "dist_m": dist_m,
         "unidad_dist_corta": unidad_dist_corta,
@@ -864,7 +947,7 @@ def render_simulacion_instantanea_html(d):
         <div class="metric-card">
           <div class="metric-label">{t["desv_final_label"]}</div>
           <div class="metric-value">{d["y_final_u"]:.1f} / {d["z_final_u"]:.1f} {d["unidad_tam_corta"]}</div>
-          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {t["angulo_tiro"]:g}°</div>
+          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {d["angulo_tiro"]:g}°</div>
         </div>
       </div>
 
@@ -1237,6 +1320,70 @@ def construir_grafica_superior(d):
     return fig
 
 
+def render_explicacion_parametros(idioma: str):
+    t = TEXTOS[idioma]
+    bloques = EXPLICACIONES_PARAMETROS[idioma]
+    with st.container(border=True):
+        st.subheader(t["guia_param_titulo"])
+        st.caption(t["guia_param_subtitulo"])
+        cols = st.columns(2, gap="medium")
+        for idx, bloque in enumerate(bloques):
+            with cols[idx % 2]:
+                st.markdown(f"**{bloque['seccion']}**")
+                for desc in bloque["items"]:
+                    st.markdown(f"- {desc}")
+
+
+def render_pagina_manual(idioma: str):
+    t = TEXTOS[idioma]
+    if idioma == "Español":
+        st.markdown("### 1. Flujo de uso")
+        st.markdown(
+            "- **Parámetros:** Configura distancia, unidad, mira, proyectil (`v0`, `BC`, `G1`/`G7`), atmósfera/viento y cero.\n"
+            "- **Gráficas principales:** Observa la vista de perfil (elevación, cero y caída) y la vista superior (deriva lateral por viento).\n"
+            "- **Simulación:** Usa el botón **Ir a simulación** para ver la animación sincronizada de ambas vistas.\n"
+            "- **Manual:** Esta pantalla reúne la referencia de parámetros, unidades y alcance del modelo."
+        )
+        st.divider()
+        render_explicacion_parametros("Español")
+        st.divider()
+        st.markdown("### 2. Unidades angulares y clics")
+        st.markdown(
+            "- **MRAD (milirradianes):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ a $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ a $100\\text{ m}$).\n"
+            "- **MOA (minutos de arco):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ a $100\\text{ m}$, o $\\approx 1.047\\text{ in}$ a $100\\text{ yd}$).\n"
+            "- **Clics de torreta:** Se calculan dividiendo la corrección angular exacta entre el valor por clic seleccionado."
+        )
+        st.divider()
+        st.markdown("### 3. Alcance y limitaciones del modelo")
+        st.markdown(
+            "- El modelo resuelve el ángulo de elevación para la distancia de cero e integra la trayectoria 3D con velocidad relativa al aire, Mach y atmósfera.\n"
+            "- Es un modelo simplificado: no incorpora tablas oficiales de fabricantes, deriva giroscópica (*spin drift*) ni efecto Coriolis, por lo que no reemplaza pruebas reales ni calculadoras balísticas certificadas."
+        )
+    else:
+        st.markdown("### 1. Workflow")
+        st.markdown(
+            "- **Parameters:** Set distance, units, optic height, projectile (`v0`, `BC`, `G1`/`G7`), atmosphere/wind, and zero.\n"
+            "- **Main Charts:** Inspect the side profile (drop, zero, and angle) and top-down view (lateral wind drift).\n"
+            "- **Simulation:** Click **Go to simulation** for a synchronized dual-view animation.\n"
+            "- **Manual:** This view provides parameter descriptions, angular units, and model scope."
+        )
+        st.divider()
+        render_explicacion_parametros("English")
+        st.divider()
+        st.markdown("### 2. Angular Units & Turret Clicks")
+        st.markdown(
+            "- **MRAD (milliradians):** $1\\text{ mrad} \\approx 0.1\\text{ m}$ at $1000\\text{ m}$ ($\\approx 1\\text{ cm}$ at $100\\text{ m}$).\n"
+            "- **MOA (minutes of angle):** $1\\text{ MOA} = \\frac{1}{60}^{\\circ}$ ($\\approx 2.9089\\text{ cm}$ at $100\\text{ m}$, or $\\approx 1.047\\text{ in}$ at $100\\text{ yd}$).\n"
+            "- **Turret Clicks:** Computed by dividing the angular correction by the selected click value."
+        )
+        st.divider()
+        st.markdown("### 3. Model Scope & Limitations")
+        st.markdown(
+            "- The solver finds the zero elevation angle and integrates a 3D trajectory with relative airspeed, Mach drag scaling, and atmospheric density.\n"
+            "- It remains a simplified model without official manufacturer drag tables, spin drift, or Coriolis effects, so it should not replace verified range data."
+        )
+
+
 pagina_slot = st.empty()
 
 if st.session_state["pagina"] == "principal":
@@ -1333,21 +1480,30 @@ if st.session_state["pagina"] == "principal":
         d = obtener_calculos()
 
         with col_main:
-            col_titulo, col_ir_sim = st.columns([4, 1])
+            col_titulo, col_botones = st.columns([3.2, 1.8])
             with col_titulo:
                 st.title(t["titulo"])
                 st.caption(
                     f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** · "
                     f"Cero: **{d['cero_dist']:g} {d['unidad_dist_corta']}** ({d['elevacion_cero_moa']:.2f} MOA)"
                 )
-            with col_ir_sim:
+            with col_botones:
                 st.write("")
-                st.button(
-                    t["ir_simulacion"],
-                    help=t["ir_simulacion_help"],
-                    use_container_width=True,
-                    on_click=ir_a_simulacion
-                )
+                b_col1, b_col2 = st.columns(2)
+                with b_col1:
+                    st.button(
+                        t["ir_simulacion"],
+                        help=t["ir_simulacion_help"],
+                        use_container_width=True,
+                        on_click=ir_a_simulacion
+                    )
+                with b_col2:
+                    st.button(
+                        t["ir_manual"],
+                        help=t["ir_manual_help"],
+                        use_container_width=True,
+                        on_click=ir_a_manual
+                    )
 
             g_col1, g_col2 = st.columns(2, gap="medium")
             with g_col1:
@@ -1383,15 +1539,48 @@ if st.session_state["pagina"] == "principal":
                     st.metric(label=t["clics_titulo"], value=f"{round(d['clics'])} {t['clics_unidad']}")
                     st.caption(f"{t['clics_exacto']} {d['clics']:.2f} · {d['dir_ajuste']}")
 
-else:
+            st.write("")
+            render_explicacion_parametros(d["idioma"])
+
+elif st.session_state["pagina"] == "simulacion":
     d = obtener_calculos()
     t = d["t"]
     with pagina_slot.container():
-        col_enc, col_volver = st.columns([4, 1])
+        col_enc, col_botones = st.columns([3.2, 1.8])
         with col_enc:
             st.title(t["sim_titulo"])
             st.caption(t["sim_subtitulo"])
-        with col_volver:
+        with col_botones:
+            st.write("")
+            b_col1, b_col2 = st.columns(2)
+            with b_col1:
+                st.button(
+                    t["volver_principal"],
+                    use_container_width=True,
+                    on_click=volver_a_principal
+                )
+            with b_col2:
+                st.button(
+                    t["ir_manual"],
+                    help=t["ir_manual_help"],
+                    use_container_width=True,
+                    on_click=ir_a_manual
+                )
+
+        components.html(
+            render_simulacion_instantanea_html(d),
+            height=620,
+            scrolling=False
+        )
+
+else:
+    t = TEXTOS[st.session_state["idioma"]]
+    with pagina_slot.container():
+        col_enc, col_botones = st.columns([3.5, 1.5])
+        with col_enc:
+            st.title(t["manual_titulo"])
+            st.caption(t["manual_subtitulo"])
+        with col_botones:
             st.write("")
             st.button(
                 t["volver_principal"],
@@ -1399,8 +1588,4 @@ else:
                 on_click=volver_a_principal
             )
 
-        components.html(
-            render_simulacion_instantanea_html(d),
-            height=620,
-            scrolling=False
-        )
+        render_pagina_manual(st.session_state["idioma"])
