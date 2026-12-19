@@ -695,25 +695,31 @@ def calcular_clics_eje(mrad_val: float, moa_val: float, idx_torreta: int) -> flo
         return moa_val / 0.50
 
 
-def obtener_calculos():
+def obtener_calculos(overrides: dict | None = None):
+    """Ejecuta el motor balístico principal usando st.session_state o un diccionario de overrides."""
+    ov = overrides or {}
+
+    def _get(clave):
+        return ov[clave] if clave in ov else st.session_state[clave]
+
     idioma = st.session_state["idioma"]
     t = TEXTOS[idioma]
-    idx_dist = st.session_state["idx_dist"]
-    distancia = float(st.session_state["input_distancia"])
-    idx_tam = st.session_state["idx_tam"]
-    tamano = float(st.session_state["input_tamano"])
-    altura_mira = float(st.session_state["input_altura_mira"])
-    velocidad_ref = float(st.session_state["input_velocidad_ref"])
-    bc = float(st.session_state["input_bc"])
-    drag_tabla = t["drag_opciones"][st.session_state["idx_drag"]]
-    temp_c = float(st.session_state["input_temp"])
-    altitud_m = float(st.session_state["input_altitud"])
-    viento_vel = float(st.session_state["input_viento_vel"])
-    viento_ang = float(st.session_state["input_viento_ang"])
-    angulo_tiro = float(st.session_state["input_angulo_tiro"])
-    cero_dist = float(st.session_state["input_cero_dist"])
-    dir_ajuste = t["dir_ajuste_opciones"][st.session_state["idx_dir_ajuste"]]
-    idx_torreta = st.session_state["idx_torreta"]
+    idx_dist = int(_get("idx_dist"))
+    distancia = float(_get("input_distancia"))
+    idx_tam = int(_get("idx_tam"))
+    tamano = float(_get("input_tamano"))
+    altura_mira = float(_get("input_altura_mira"))
+    velocidad_ref = float(_get("input_velocidad_ref"))
+    bc = float(_get("input_bc"))
+    drag_tabla = t["drag_opciones"][int(_get("idx_drag"))]
+    temp_c = float(_get("input_temp"))
+    altitud_m = float(_get("input_altitud"))
+    viento_vel = float(_get("input_viento_vel"))
+    viento_ang = float(_get("input_viento_ang"))
+    angulo_tiro = float(_get("input_angulo_tiro"))
+    cero_dist = float(_get("input_cero_dist"))
+    dir_ajuste = t["dir_ajuste_opciones"][int(_get("idx_dir_ajuste"))]
+    idx_torreta = int(_get("idx_torreta"))
     torreta_label = t["torreta_opciones"][idx_torreta]
 
     factor_dist_a_m = 1.0 if idx_dist == 0 else 0.9144
@@ -933,7 +939,6 @@ def _validar_parametros_balisticos(sugerencia: dict, d: dict, pregunta: str) -> 
     factor_dist = 1.0 if idx_dist == 0 else 0.9144
     dist_m = max(1.0, float(dist_val) * factor_dist)
 
-    # 1. Velocidad y BC realistas según la distancia
     if dist_m <= 150.0:
         if "input_velocidad_ref" not in s:
             s["input_velocidad_ref"] = 330.0 if pide_subsonica else 360.0
@@ -949,7 +954,7 @@ def _validar_parametros_balisticos(sugerencia: dict, d: dict, pregunta: str) -> 
         if "input_bc" not in s:
             s["input_bc"] = 0.250
         s["input_bc"] = max(0.200, min(0.350, float(s["input_bc"])))
-        s["idx_drag"] = 1  # G7
+        s["idx_drag"] = 1
     else:
         if "input_velocidad_ref" not in s:
             s["input_velocidad_ref"] = 870.0
@@ -958,13 +963,11 @@ def _validar_parametros_balisticos(sugerencia: dict, d: dict, pregunta: str) -> 
         if "input_bc" not in s:
             s["input_bc"] = 0.320
         s["input_bc"] = max(0.250, min(0.450, float(s["input_bc"])))
-        s["idx_drag"] = 1  # G7
+        s["idx_drag"] = 1
 
-    # 2. Ángulo de tiro razonable
     if "input_angulo_tiro" in s:
         s["input_angulo_tiro"] = round(max(-45.0, min(45.0, float(s["input_angulo_tiro"]))), 3)
 
-    # 3. Condiciones atmosféricas y viento normales por defecto
     if not pide_artico:
         temp_actual = float(s.get("input_temp", st.session_state["input_temp"]))
         if temp_actual < 15.0 or temp_actual > 25.0 or "input_temp" in s:
@@ -981,7 +984,6 @@ def _validar_parametros_balisticos(sugerencia: dict, d: dict, pregunta: str) -> 
         if v_act <= 0.0 or v_act > 12.0:
             s["input_viento_vel"] = 3.0
 
-    # 4. Distancia de cero coherente
     if "input_cero_dist" not in s:
         cero_m = 100.0 if dist_m >= 100.0 else max(25.0, round(dist_m * 0.5, 1))
         s["input_cero_dist"] = round(cero_m / factor_dist, 1)
@@ -1015,7 +1017,6 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
         sugerencia["input_distancia"] = val
         dist_m_detectada = val * (0.9144 if es_yd else 1.0)
 
-    # Detección de altura del objetivo sobre/debajo del cañón y cálculo trigonométrico exacto
     m_alt_obj = re.search(
         r"(?:altura\s+(?:del\s+objetivo|objetivo)|encima(?:\s+del\s+ca[ñn][oó]n)?|arriba|abajo|debajo|desviaci[oó]n)\D{0,15}(\d+(?:\.\d+)?)\s*(cm|cent[ií]metros?|mm|mil[ií]metros?|in|pulgadas?|m\b|metros?)",
         ql
@@ -1109,9 +1110,10 @@ def _consultar_gemini_si_disponible(pregunta: str, contexto_resumen: str, idioma
         "Ejemplo: 30 cm (0.30 m) encima a 1000 m = +0.017° (~0.02°), nunca -60°.\n"
         "3. Atmósfera y viento normales por defecto: temperatura 15 °C a 25 °C (nunca -50 °C salvo clima ártico), "
         "altitud 0 m a 2000 m s.n.m. (nunca negativa), viento moderado entre 1 m/s y 6 m/s.\n"
-        "4. Valida que los valores sean realistas para evitar caídas absurdas.\n"
+        "4. Valida que los valores sean realistas para evitar caídas absurdas y usa SIEMPRE los valores exactos "
+        "calculados por el motor físico del escenario sugerido.\n"
         f"Responde en el idioma seleccionado: {idioma}.\n\n"
-        f"ESTADO ACTUAL Y VALORES ACTIVOS:\n{contexto_resumen}"
+        f"ESTADO ACTUAL Y VALORES EXACTOS DEL MOTOR:\n{contexto_resumen}"
     )
     payload = {
         "contents": [
@@ -1142,73 +1144,27 @@ def _consultar_gemini_si_disponible(pregunta: str, contexto_resumen: str, idioma
 
 
 def responder_asistente_avanzado(pregunta: str, d: dict):
-    """Motor balístico inteligente integrado en la app: responde múltiples tipos de preguntas y propone parámetros."""
+    """Ejecuta el motor físico principal con los parámetros sugeridos para que los números coincidan al 100%."""
     q = pregunta.strip()
     if not q:
         return "", {}
     ql = q.lower()
 
     sugerencia = _extraer_sugerencia_parametros(q, d)
-
-    dist_sim_m = d["dist_m"]
-    v0_sim = d["velocidad_ref"]
-    bc_sim = d["bc"]
-    drag_sim = d["drag_tabla"]
-    cero_sim_m = d["cero_dist"] * (1.0 if st.session_state["idx_dist"] == 0 else 0.9144)
-
-    if "input_distancia" in sugerencia:
-        f_d = 1.0 if sugerencia.get("idx_dist", st.session_state["idx_dist"]) == 0 else 0.9144
-        dist_sim_m = sugerencia["input_distancia"] * f_d
-    if "input_velocidad_ref" in sugerencia:
-        v0_sim = sugerencia["input_velocidad_ref"]
-    if "input_bc" in sugerencia:
-        bc_sim = sugerencia["input_bc"]
-    if "idx_drag" in sugerencia:
-        drag_sim = TEXTOS[d["idioma"]]["drag_opciones"][sugerencia["idx_drag"]]
-    if "input_cero_dist" in sugerencia:
-        f_d = 1.0 if sugerencia.get("idx_dist", st.session_state["idx_dist"]) == 0 else 0.9144
-        cero_sim_m = sugerencia["input_cero_dist"] * f_d
-
-    factor_u_tam = 100.0 if d["unidad_tam_corta"] == "cm" else (1000.0 if d["unidad_tam_corta"] == "mm" else 1.0 / 0.0254)
-    altura_mira_m_sim = d["altura_mira"] / factor_u_tam
-
-    elev_prev_rad = resolver_angulo_cero(
-        cero_dist_m=cero_sim_m,
-        v0_mps=v0_sim,
-        bc=bc_sim,
-        drag_tabla=drag_sim,
-        densidad_aire=d["densidad_aire"],
-        velocidad_sonido=d["velocidad_sonido"],
-        viento_vel_mps=d["viento_vel"],
-        viento_ang_deg=d["viento_ang"],
-        angulo_tiro_deg=d["angulo_tiro"],
-        altura_mira_m=altura_mira_m_sim,
-        factor_m_a_unidad_tam=factor_u_tam
-    )
-    _, t_prev, v_prev, y_prev_m = simular_tramo_3d(
-        dist_objetivo_m=dist_sim_m,
-        v0_mps=v0_sim,
-        elevacion_rad=elev_prev_rad,
-        bc=bc_sim,
-        drag_tabla=drag_sim,
-        densidad_aire=d["densidad_aire"],
-        velocidad_sonido=d["velocidad_sonido"],
-        viento_vel_mps=d["viento_vel"],
-        viento_ang_deg=d["viento_ang"],
-        angulo_tiro_deg=d["angulo_tiro"],
-        altura_mira_m=altura_mira_m_sim,
-        factor_m_a_unidad_tam=factor_u_tam,
-        pasos=80,
-        dt=0.002
-    )
+    sim_d = obtener_calculos(overrides=sugerencia) if sugerencia else d
 
     resumen = (
-        f"Distancia actual: {d['distancia']:g} {d['unidad_dist_corta']} | Cero: {d['cero_dist']:g} {d['unidad_dist_corta']} | "
-        f"v0: {d['velocidad_ref']:g} m/s | BC: {d['bc']:.3f} ({d['drag_tabla']}) | "
-        f"Elevación ({d['dir_elev_real']}): {d['mrad_elev']:.2f} MRAD / {d['moa_elev']:.2f} MOA | "
-        f"Deriva ({d['dir_deriva_real']}): {d['mrad_deriva']:.2f} MRAD / {d['moa_deriva']:.2f} MOA | "
-        f"Desviación radial total: {d['mrad_radial']:.2f} MRAD / {d['moa_radial']:.2f} MOA | "
-        f"Simulación sugerida: dist={dist_sim_m:.0f} m, t={t_prev:.2f} s, v_final={v_prev:.1f} m/s, y_final={y_prev_m:.2f} m"
+        f"Distancia: {sim_d['distancia']:g} {sim_d['unidad_dist_corta']} | "
+        f"Cero: {sim_d['cero_dist']:g} {sim_d['unidad_dist_corta']} | "
+        f"v0: {sim_d['velocidad_ref']:g} m/s | BC: {sim_d['bc']:.3f} ({sim_d['drag_tabla']}) | "
+        f"Viento: {sim_d['viento_vel']:g} m/s a {sim_d['viento_ang']:g}° | "
+        f"Ángulo tiro: {sim_d['angulo_tiro']:g}° | "
+        f"Tiempo vuelo: {sim_d['tiempo_vuelo_s']:.3f} s | Velocidad final: {sim_d['v_final_mps']:.1f} m/s | "
+        f"Desviación vertical Y final: {sim_d['y_final_u']:.2f} {sim_d['unidad_tam_corta']} | "
+        f"Desviación lateral Z final: {sim_d['z_final_u']:.2f} {sim_d['unidad_tam_corta']} | "
+        f"Elevación ({sim_d['dir_elev_real']}): {sim_d['mrad_elev']:.3f} MRAD / {sim_d['moa_elev']:.3f} MOA | "
+        f"Deriva ({sim_d['dir_deriva_real']}): {sim_d['mrad_deriva']:.3f} MRAD / {sim_d['moa_deriva']:.3f} MOA | "
+        f"Desviación radial total: {sim_d['mrad_radial']:.3f} MRAD / {sim_d['moa_radial']:.3f} MOA"
     )
 
     remota = _consultar_gemini_si_disponible(q, resumen, d["idioma"])
@@ -1229,65 +1185,68 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
         if pide_clics_mrad_moa:
             bloques.append(
                 "**Correcciones por eje independiente (sin combinar hipotenusa para clics):**\n"
-                f"- **Elevación ({d['dir_elev_real']}):** {d['y_final_u']:.2f} {d['unidad_tam_corta']} → "
-                f"**{d['mrad_elev']:.3f} MRAD** / **{d['moa_elev']:.3f} MOA**. "
-                f"Clics: **{round(d['clics_elev_01_mrad'])}** a `0.1 MRAD` ({d['clics_elev_01_mrad']:.2f} exactos), "
-                f"**{round(d['clics_elev_025_moa'])}** a `1/4 MOA` ({d['clics_elev_025_moa']:.2f} exactos), "
-                f"y **{round(d['clics_elev_sel'])}** en tu torreta *({d['torreta_label']})*.\n"
-                f"- **Deriva / Viento ({d['dir_deriva_real']}):** {d['z_final_u']:.2f} {d['unidad_tam_corta']} → "
-                f"**{d['mrad_deriva']:.3f} MRAD** / **{d['moa_deriva']:.3f} MOA**. "
-                f"Clics: **{round(d['clics_deriva_01_mrad'])}** a `0.1 MRAD` ({d['clics_deriva_01_mrad']:.2f} exactos), "
-                f"**{round(d['clics_deriva_025_moa'])}** a `1/4 MOA` ({d['clics_deriva_025_moa']:.2f} exactos), "
-                f"y **{round(d['clics_deriva_sel'])}** en tu torreta *({d['torreta_label']})*.\n"
-                f"- **Desviación radial total (informativa):** {d['desv_radial_u']:.2f} {d['unidad_tam_corta']} "
-                f"(**{d['mrad_radial']:.3f} MRAD** / **{d['moa_radial']:.3f} MOA**) — no se convierte a clics."
+                f"- **Elevación ({sim_d['dir_elev_real']}):** {sim_d['y_final_u']:.2f} {sim_d['unidad_tam_corta']} → "
+                f"**{sim_d['mrad_elev']:.3f} MRAD** / **{sim_d['moa_elev']:.3f} MOA**. "
+                f"Clics: **{round(sim_d['clics_elev_01_mrad'])}** a `0.1 MRAD` ({sim_d['clics_elev_01_mrad']:.2f} exactos), "
+                f"**{round(sim_d['clics_elev_025_moa'])}** a `1/4 MOA` ({sim_d['clics_elev_025_moa']:.2f} exactos), "
+                f"y **{round(sim_d['clics_elev_sel'])}** en tu torreta *({sim_d['torreta_label']})*.\n"
+                f"- **Deriva / Viento ({sim_d['dir_deriva_real']}):** {sim_d['z_final_u']:.2f} {sim_d['unidad_tam_corta']} → "
+                f"**{sim_d['mrad_deriva']:.3f} MRAD** / **{sim_d['moa_deriva']:.3f} MOA**. "
+                f"Clics: **{round(sim_d['clics_deriva_01_mrad'])}** a `0.1 MRAD` ({sim_d['clics_deriva_01_mrad']:.2f} exactos), "
+                f"**{round(sim_d['clics_deriva_025_moa'])}** a `1/4 MOA` ({sim_d['clics_deriva_025_moa']:.2f} exactos), "
+                f"y **{round(sim_d['clics_deriva_sel'])}** en tu torreta *({sim_d['torreta_label']})*.\n"
+                f"- **Desviación radial total (informativa):** {sim_d['desv_radial_u']:.2f} {sim_d['unidad_tam_corta']} "
+                f"(**{sim_d['mrad_radial']:.3f} MRAD** / **{sim_d['moa_radial']:.3f} MOA**) — no se convierte a clics."
             )
 
         if pide_viento:
             bloques.append(
                 "**Análisis de viento y deriva lateral:**\n"
-                f"- Viento activo: **{d['viento_vel']:g} m/s** desde **{d['viento_ang']:g}°** (`0°` frente, `90°` derecha, `180°` cola, `270°` izquierda).\n"
-                f"- Desviación lateral final: **{d['z_final_u']:.2f} {d['unidad_tam_corta']}**, requiriendo ajuste hacia **{d['dir_deriva_real']}** "
-                f"(**{d['mrad_deriva']:.3f} MRAD** / **{d['moa_deriva']:.3f} MOA**)."
+                f"- Viento: **{sim_d['viento_vel']:g} m/s** desde **{sim_d['viento_ang']:g}°** (`0°` frente, `90°` derecha, `180°` cola, `270°` izquierda).\n"
+                f"- Desviación lateral final: **{sim_d['z_final_u']:.2f} {sim_d['unidad_tam_corta']}**, requiriendo ajuste hacia **{sim_d['dir_deriva_real']}** "
+                f"(**{sim_d['mrad_deriva']:.3f} MRAD** / **{sim_d['moa_deriva']:.3f} MOA**)."
             )
 
         if pide_cero_mira:
             bloques.append(
                 "**Cero, altura de mira y elevación:**\n"
-                f"- Cero configurado a **{d['cero_dist']:g} {d['unidad_dist_corta']}** con elevación resuelta de **{d['elevacion_cero_moa']:.2f} MOA** "
-                f"y altura de mira de **{d['altura_mira']:g} {d['unidad_tam_corta']}**.\n"
-                f"- A **{d['distancia']:g} {d['unidad_dist_corta']}**, la desviación vertical es **{d['y_final_u']:.2f} {d['unidad_tam_corta']}** "
-                f"(sentido real al centro: **{d['dir_elev_real']}**)."
+                f"- Cero a **{sim_d['cero_dist']:g} {sim_d['unidad_dist_corta']}** con elevación resuelta de **{sim_d['elevacion_cero_moa']:.2f} MOA** "
+                f"y altura de mira de **{sim_d['altura_mira']:g} {sim_d['unidad_tam_corta']}**.\n"
+                f"- A **{sim_d['distancia']:g} {sim_d['unidad_dist_corta']}**, la desviación vertical es **{sim_d['y_final_u']:.2f} {sim_d['unidad_tam_corta']}** "
+                f"(sentido real al centro: **{sim_d['dir_elev_real']}**)."
             )
 
         if pide_atmosfera:
-            mach_final = d["v_final_mps"] / max(d["velocidad_sonido"], 1.0)
+            mach_final = sim_d["v_final_mps"] / max(sim_d["velocidad_sonido"], 1.0)
             bloques.append(
                 "**Atmósfera y régimen de velocidad:**\n"
-                f"- Con **{d['temp_c']:g} °C** y **{d['altitud_m']:g} m s.n.m.**, la densidad del aire es **{d['densidad_aire']:.3f} kg/m³** "
-                f"y la velocidad del sonido es **{d['velocidad_sonido']:.1f} m/s**.\n"
-                f"- El proyectil llega a **{d['v_final_mps']:.1f} m/s** (Mach **{mach_final:.2f}**)."
+                f"- Con **{sim_d['temp_c']:g} °C** y **{sim_d['altitud_m']:g} m s.n.m.**, la densidad del aire es **{sim_d['densidad_aire']:.3f} kg/m³** "
+                f"y la velocidad del sonido es **{sim_d['velocidad_sonido']:.1f} m/s**.\n"
+                f"- El proyectil llega a **{sim_d['v_final_mps']:.1f} m/s** (Mach **{mach_final:.2f}**)."
             )
 
         if pide_proyectil:
             bloques.append(
                 "**Proyectil, arrastre y tiempo de vuelo:**\n"
-                f"- Configuración actual: **v0 = {d['velocidad_ref']:g} m/s**, **BC = {d['bc']:.3f}**, curva **{d['drag_tabla']}**.\n"
-                f"- Tiempo de vuelo a **{d['distancia']:g} {d['unidad_dist_corta']}**: **{d['tiempo_vuelo_s']:.3f} s**, "
-                f"velocidad final estimada: **{d['v_final_mps']:.1f} m/s**."
+                f"- Configuración: **v0 = {sim_d['velocidad_ref']:g} m/s**, **BC = {sim_d['bc']:.3f}**, curva **{sim_d['drag_tabla']}**.\n"
+                f"- Tiempo de vuelo a **{sim_d['distancia']:g} {sim_d['unidad_dist_corta']}**: **{sim_d['tiempo_vuelo_s']:.3f} s**, "
+                f"velocidad final estimada: **{sim_d['v_final_mps']:.1f} m/s**."
             )
 
         if pide_angulo:
             bloques.append(
                 "**Ángulo de tiro (inclinación):**\n"
-                f"- Ángulo actual: **{d['angulo_tiro']:g}°**. La gravedad perpendicular efectiva se escala por $\\cos({d['angulo_tiro']:g}^\\circ) = {math.cos(math.radians(d['angulo_tiro'])):.4f}$."
+                f"- Ángulo: **{sim_d['angulo_tiro']:g}°**. La gravedad perpendicular efectiva se escala por $\\cos({sim_d['angulo_tiro']:g}^\\circ) = {math.cos(math.radians(sim_d['angulo_tiro'])):.4f}$."
             )
 
         if not bloques or sugerencia:
-            bloques.append("**1. Análisis del escenario y física del vuelo:**")
+            bloques.append("**1. Análisis del escenario y física del vuelo (motor sincronizado):**")
             bloques.append(
-                f"- Para **{dist_sim_m:,.1f} m** con cero a **{cero_sim_m:,.1f} m**, el tiempo de vuelo estimado es **{t_prev:.3f} s**, "
-                f"la velocidad final es **{v_prev:.1f} m/s** y la posición vertical respecto a la línea de mira es **{y_prev_m*100:.1f} cm**."
+                f"- Para **{sim_d['distancia']:g} {sim_d['unidad_dist_corta']}** con cero a **{sim_d['cero_dist']:g} {sim_d['unidad_dist_corta']}**, "
+                f"viento de **{sim_d['viento_vel']:g} m/s** a **{sim_d['viento_ang']:g}°** y ángulo de tiro **{sim_d['angulo_tiro']:g}°**: "
+                f"tiempo de vuelo **{sim_d['tiempo_vuelo_s']:.3f} s**, velocidad final **{sim_d['v_final_mps']:.1f} m/s**, "
+                f"desviación vertical final **{sim_d['y_final_u']:.2f} {sim_d['unidad_tam_corta']}** y deriva lateral final "
+                f"**{sim_d['z_final_u']:.2f} {sim_d['unidad_tam_corta']}**."
             )
 
             if sugerencia:
@@ -1300,7 +1259,7 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
                     bloques.append(f"- **Velocidad inicial v0:** **{sugerencia['input_velocidad_ref']:g} m/s**.")
                 if "input_bc" in sugerencia or "idx_drag" in sugerencia:
                     drag_txt = TEXTOS["Español"]["drag_opciones"][sugerencia.get("idx_drag", st.session_state["idx_drag"])]
-                    bc_txt = sugerencia.get("input_bc", d["bc"])
+                    bc_txt = sugerencia.get("input_bc", sim_d["bc"])
                     bloques.append(f"- **Proyectil y arrastre:** curva **{drag_txt}** con **BC {bc_txt:.3f}**.")
                 if "input_temp" in sugerencia:
                     bloques.append(f"- **Temperatura:** **{sugerencia['input_temp']:g} °C**.")
@@ -1308,7 +1267,7 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
                     bloques.append(f"- **Altitud:** **{sugerencia['input_altitud']:g} m s.n.m.**.")
                 if "input_viento_vel" in sugerencia or "input_viento_ang" in sugerencia:
                     bloques.append(
-                        f"- **Viento:** **{sugerencia.get('input_viento_vel', d['viento_vel']):g} m/s** a **{sugerencia.get('input_viento_ang', d['viento_ang']):g}°**."
+                        f"- **Viento:** **{sugerencia.get('input_viento_vel', sim_d['viento_vel']):g} m/s** a **{sugerencia.get('input_viento_ang', sim_d['viento_ang']):g}°**."
                     )
                 if "input_cero_dist" in sugerencia:
                     bloques.append(f"- **Distancia de cero:** **{sugerencia['input_cero_dist']:g}**.")
@@ -1316,18 +1275,22 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
             elif not any([pide_clics_mrad_moa, pide_viento, pide_cero_mira, pide_atmosfera, pide_proyectil, pide_angulo]):
                 bloques.append("\n**2. Resumen de tus parámetros activos:**")
                 bloques.append(
-                    f"- Objetivo a **{d['distancia']:g} {d['unidad_dist_corta']}**, cero a **{d['cero_dist']:g} {d['unidad_dist_corta']}**, "
-                    f"v0 de **{d['velocidad_ref']:g} m/s**, BC **{d['bc']:.3f} ({d['drag_tabla']})**, "
-                    f"Elevación **{d['mrad_elev']:.2f} MRAD / {d['moa_elev']:.2f} MOA ({d['dir_elev_real']})** y "
-                    f"Deriva **{d['mrad_deriva']:.2f} MRAD / {d['moa_deriva']:.2f} MOA ({d['dir_deriva_real']})**."
+                    f"- Objetivo a **{sim_d['distancia']:g} {sim_d['unidad_dist_corta']}**, cero a **{sim_d['cero_dist']:g} {sim_d['unidad_dist_corta']}**, "
+                    f"v0 de **{sim_d['velocidad_ref']:g} m/s**, BC **{sim_d['bc']:.3f} ({sim_d['drag_tabla']})**, "
+                    f"Elevación **{sim_d['mrad_elev']:.2f} MRAD / {sim_d['moa_elev']:.2f} MOA ({sim_d['dir_elev_real']})** y "
+                    f"Deriva **{sim_d['mrad_deriva']:.2f} MRAD / {sim_d['moa_deriva']:.2f} MOA ({sim_d['dir_deriva_real']})**."
                 )
     else:
-        bloques.append("**1. Active calculation & scenario analysis:**")
+        bloques.append("**1. Scenario & physics analysis (synchronized engine):**")
         bloques.append(
-            f"- At **{dist_sim_m:,.1f} m** (zero **{cero_sim_m:,.1f} m**): flight time **{t_prev:.3f} s**, final velocity **{v_prev:.1f} m/s**, "
-            f"Elevation **{d['mrad_elev']:.3f} MRAD / {d['moa_elev']:.3f} MOA ({d['dir_elev_real']})**, "
-            f"Windage **{d['mrad_deriva']:.3f} MRAD / {d['moa_deriva']:.3f} MOA ({d['dir_deriva_real']})**, "
-            f"Radial offset **{d['mrad_radial']:.3f} MRAD / {d['moa_radial']:.3f} MOA**."
+            f"- At **{sim_d['distancia']:g} {sim_d['unidad_dist_corta']}** (zero **{sim_d['cero_dist']:g} {sim_d['unidad_dist_corta']}**, "
+            f"wind **{sim_d['viento_vel']:g} m/s** at **{sim_d['viento_ang']:g}°**, shot angle **{sim_d['angulo_tiro']:g}°**): "
+            f"flight time **{sim_d['tiempo_vuelo_s']:.3f} s**, final velocity **{sim_d['v_final_mps']:.1f} m/s**, "
+            f"final vertical offset **{sim_d['y_final_u']:.2f} {sim_d['unidad_tam_corta']}**, final lateral drift "
+            f"**{sim_d['z_final_u']:.2f} {sim_d['unidad_tam_corta']}**, "
+            f"Elevation **{sim_d['mrad_elev']:.3f} MRAD / {sim_d['moa_elev']:.3f} MOA ({sim_d['dir_elev_real']})**, "
+            f"Windage **{sim_d['mrad_deriva']:.3f} MRAD / {sim_d['moa_deriva']:.3f} MOA ({sim_d['dir_deriva_real']})**, "
+            f"Radial offset **{sim_d['mrad_radial']:.3f} MRAD / {sim_d['moa_radial']:.3f} MOA**."
         )
         if sugerencia:
             bloques.append("\n**2. Realistic suggested parameter adjustments:**")
