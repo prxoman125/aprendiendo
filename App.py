@@ -201,6 +201,7 @@ TEXTOS = {
         "play_label": "Reproducir",
         "pausa_label": "Pausar",
         "reiniciar_label": "Reiniciar",
+        "camara_lenta_label": "Cámara lenta",
         "tiempo_vuelo_label": "Tiempo estimado de vuelo",
         "tiempo_vuelo_desc": "Velocidad final estimada:",
         "dist_recorrida_label": "Distancia total",
@@ -310,6 +311,7 @@ TEXTOS = {
         "play_label": "Play",
         "pausa_label": "Pause",
         "reiniciar_label": "Reset",
+        "camara_lenta_label": "Slow motion",
         "tiempo_vuelo_label": "Estimated flight time",
         "tiempo_vuelo_desc": "Estimated final velocity:",
         "dist_recorrida_label": "Total distance",
@@ -861,7 +863,6 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
     ql = pregunta.lower().replace(",", ".")
     sugerencia = {}
 
-    # 1. Distancia (soporta km, metros/m, yardas/yd)
     m_km = re.search(r"(\d+(?:\.\d+)?)\s*(?:km|kil[oó]metros?)", ql)
     m_dist = re.search(
         r"(?:a|de|objetivo(?:\s+(?:a|de|en))?|distancia(?:\s+(?:a|de|en))?|hasta)\s*(\d+(?:\.\d+)?)\s*(?:metros?|m\b|yardas?|yd\b)",
@@ -883,7 +884,6 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
         sugerencia["input_distancia"] = val
         dist_m_detectada = val * (0.9144 if es_yd else 1.0)
 
-    # 2. Altura o desviación mencionada (ej. "50 cm encima del cañón", "20 cm arriba", "1.5 m")
     m_alt_obj = re.search(
         r"(?:altura\s+(?:del\s+objetivo|objetivo)|encima(?:\s+del\s+ca[ñn][oó]n)?|arriba|abajo|debajo|desviaci[oó]n)\D{0,15}(\d+(?:\.\d+)?)\s*(cm|cent[ií]metros?|mm|mil[ií]metros?|in|pulgadas?|m\b|metros?)",
         ql
@@ -905,7 +905,6 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
             sugerencia["idx_tam"] = 2
             sugerencia["input_tamano"] = -val_h if es_neg else val_h
         elif u_h.startswith("m"):
-            # Convertir metros a cm si la unidad de desviación está en cm
             sugerencia["idx_tam"] = 0
             val_cm = val_h * 100.0
             sugerencia["input_tamano"] = -val_cm if es_neg else val_cm
@@ -913,12 +912,10 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
             sugerencia["idx_tam"] = 0
             sugerencia["input_tamano"] = -val_h if es_neg else val_h
 
-    # 3. Velocidad inicial v0
     m_v0 = re.search(r"(?:v0|velocidad(?:\s+inicial)?)\D{0,12}(\d+(?:\.\d+)?)\s*(?:m/s|mps)?", ql)
     if m_v0:
         sugerencia["input_velocidad_ref"] = max(50.0, min(2500.0, float(m_v0.group(1))))
 
-    # 4. BC y G1/G7
     m_bc = re.search(r"\bbc\b\D{0,8}(0?\.\d+|1\.[0-5]\d*)", ql)
     if m_bc:
         sugerencia["input_bc"] = max(0.05, min(1.50, float(m_bc.group(1))))
@@ -927,17 +924,14 @@ def _extraer_sugerencia_parametros(pregunta: str, d: dict) -> dict:
     elif "g7" in ql:
         sugerencia["idx_drag"] = 1
 
-    # 5. Viento
     m_viento = re.search(r"viento\D{0,12}(\d+(?:\.\d+)?)\s*(?:m/s)?", ql)
     if m_viento:
         sugerencia["input_viento_vel"] = max(0.0, min(50.0, float(m_viento.group(1))))
 
-    # 6. Ángulo de tiro
     m_ang = re.search(r"[aá]ngulo(?:\s+de\s+tiro)?\D{0,10}(-?\d+(?:\.\d+)?)\s*°?", ql)
     if m_ang:
         sugerencia["input_angulo_tiro"] = max(-60.0, min(60.0, float(m_ang.group(1))))
 
-    # 7. Acomodar automáticamente cero, v0 o BC si el alcance es muy extremo (ej. 10,000 m)
     dist_efectiva = dist_m_detectada if dist_m_detectada is not None else d["dist_m"]
     if dist_efectiva >= 3000.0:
         if "input_velocidad_ref" not in sugerencia and d["velocidad_ref"] < 950.0:
@@ -1005,7 +999,6 @@ def responder_asistente_avanzado(pregunta: str, d: dict):
 
     sugerencia = _extraer_sugerencia_parametros(q, d)
 
-    # Calcular vista previa si hay distancia o parámetros sugeridos
     dist_sim_m = d["dist_m"]
     v0_sim = d["velocidad_ref"]
     bc_sim = d["bc"]
@@ -1264,12 +1257,32 @@ def render_buscador_ia_superior(d: dict):
 
 
 def render_simulacion_instantanea_html(d):
-    """Renderiza vista de perfil + vista superior con marcador de objetivo, MOA/MRAD y 3 tarjetas."""
+    """Renderiza vista de perfil + vista superior con cámara lenta, narración en tiempo real y 3 tarjetas."""
     t = d["t"]
+    es = (d["idioma"] == "Español")
+
+    # Convertir altitud vertical (y) a cm o in para la narración en tiempo real
+    if d["unidad_tam_corta"] == "in":
+        y_narr_vals = d["y_proyectil_vals"]
+        z_narr_vals = d["z_aire_vals"]
+        u_narr_alt = "in"
+    elif d["unidad_tam_corta"] == "mm":
+        y_narr_vals = [v / 10.0 for v in d["y_proyectil_vals"]]
+        z_narr_vals = [v / 10.0 for v in d["z_aire_vals"]]
+        u_narr_alt = "cm"
+    else:
+        y_narr_vals = d["y_proyectil_vals"]
+        z_narr_vals = d["z_aire_vals"]
+        u_narr_alt = "cm"
+
     payload = {
         "xVals": d["x_vals"],
         "yVals": d["y_proyectil_vals"],
         "zVals": d["z_aire_vals"],
+        "yNarrVals": y_narr_vals,
+        "zNarrVals": z_narr_vals,
+        "uNarrAlt": u_narr_alt,
+        "isEs": es,
         "distancia": d["distancia"],
         "yFinal": d["y_final_u"],
         "zFinal": d["z_final_u"],
@@ -1338,7 +1351,7 @@ def render_simulacion_instantanea_html(d):
         }}
         canvas {{
           width: 100%;
-          height: 270px;
+          height: 255px;
           display: block;
           background: #070709;
           border-radius: 6px;
@@ -1346,15 +1359,16 @@ def render_simulacion_instantanea_html(d):
         .controls {{
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 10px;
           margin-top: 12px;
+          flex-wrap: wrap;
         }}
         .btn {{
           background: #18181f;
           color: #ffffff;
           border: 1px solid #3f3f4e;
           border-radius: 6px;
-          padding: 7px 16px;
+          padding: 7px 14px;
           font-size: 12px;
           cursor: pointer;
           transition: background 0.15s ease, border-color 0.15s ease;
@@ -1362,6 +1376,19 @@ def render_simulacion_instantanea_html(d):
         .btn:hover {{ background: #262632; border-color: #6b7280; }}
         .btn-primary {{ background: #1e293b; border-color: #38bdf8; }}
         .btn-primary:hover {{ background: #0f3a52; }}
+        .btn-slow {{ background: #17202a; border-color: #facc15; color: #fef08a; }}
+        .btn-slow:hover {{ background: #263018; }}
+        .narration-box {{
+          margin-top: 12px;
+          background: #0d1118;
+          border: 1px solid #263244;
+          border-left: 3px solid #38bdf8;
+          border-radius: 7px;
+          padding: 10px 14px;
+          font-size: 12px;
+          color: #e4e4e7;
+          line-height: 1.45;
+        }}
         .progress-text {{
           margin-left: auto;
           font-size: 11px;
@@ -1419,10 +1446,13 @@ def render_simulacion_instantanea_html(d):
 
         <div class="controls">
           <button class="btn btn-primary" id="btnPlay">▶ {t["play_label"]}</button>
+          <button class="btn btn-slow" id="btnSlow">🐢 {t["camara_lenta_label"]} (0.5x)</button>
           <button class="btn" id="btnPause">⏸ {t["pausa_label"]}</button>
           <button class="btn" id="btnReset">↺ {t["reiniciar_label"]}</button>
           <span class="progress-text" id="progText">0%</span>
         </div>
+
+        <div class="narration-box" id="narrationText"></div>
       </div>
 
       <div class="metrics-grid">
@@ -1448,11 +1478,14 @@ def render_simulacion_instantanea_html(d):
         const sideCanvas = document.getElementById("sideCanvas");
         const topCanvas = document.getElementById("topCanvas");
         const progText = document.getElementById("progText");
+        const narrationText = document.getElementById("narrationText");
 
         let progress = 0;
         let playing = false;
+        let slowMode = false;
         let lastTime = null;
-        const durationMs = 1800;
+        const normalDurationMs = 1800;
+        const slowDurationMs = 3600;
 
         function setupCanvas(canvas) {{
           const rect = canvas.getBoundingClientRect();
@@ -1597,6 +1630,35 @@ def render_simulacion_instantanea_html(d):
           ctx.beginPath(); ctx.arc(bx, bv, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }}
 
+        function updateNarration() {{
+          const maxIdx = D.xVals.length - 1;
+          const exactIdx = progress * maxIdx;
+          const idx = Math.min(maxIdx, Math.floor(exactIdx));
+          const frac = idx >= maxIdx ? 0 : (exactIdx - idx);
+
+          const currX = idx >= maxIdx ? D.xVals[maxIdx] : D.xVals[idx] + (D.xVals[idx + 1] - D.xVals[idx]) * frac;
+          const currYNarr = idx >= maxIdx ? D.yNarrVals[maxIdx] : D.yNarrVals[idx] + (D.yNarrVals[idx + 1] - D.yNarrVals[idx]) * frac;
+          const currZNarr = idx >= maxIdx ? D.zNarrVals[maxIdx] : D.zNarrVals[idx] + (D.zNarrVals[idx + 1] - D.zNarrVals[idx]) * frac;
+
+          const modoVel = slowMode
+            ? (D.isEs ? "Cámara lenta (0.5x)" : "Slow motion (0.5x)")
+            : (D.isEs ? "Velocidad normal (1.0x)" : "Normal speed (1.0x)");
+
+          if (D.isEs) {{
+            const posRel = currYNarr >= 0 ? "encima de la línea de mira" : "debajo de la línea de mira";
+            narrationText.innerHTML =
+              `<strong>Narración en tiempo real [${{modoVel}}]:</strong> El proyectil ha recorrido horizontalmente ` +
+              `<strong>${{currX.toFixed(1)}} ${{D.uDist}}</strong> de ${{D.distancia}} ${{D.uDist}} y su altitud/desviación vertical es de ` +
+              `<strong>${{currYNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong> (${{posRel}}), con deriva lateral de <strong>${{currZNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong>.`;
+          }} else {{
+            const posRel = currYNarr >= 0 ? "above line of sight" : "below line of sight";
+            narrationText.innerHTML =
+              `<strong>Real-time narration [${{modoVel}}]:</strong> Projectile has traveled horizontally ` +
+              `<strong>${{currX.toFixed(1)}} ${{D.uDist}}</strong> of ${{D.distancia}} ${{D.uDist}} and its vertical altitude/offset is ` +
+              `<strong>${{currYNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong> (${{posRel}}), with lateral drift of <strong>${{currZNarr.toFixed(2)}} ${{D.uNarrAlt}}</strong>.`;
+          }}
+        }}
+
         function drawAll() {{
           const s = setupCanvas(sideCanvas);
           const tView = setupCanvas(topCanvas);
@@ -1604,6 +1666,7 @@ def render_simulacion_instantanea_html(d):
           drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.yFinal, badge);
           drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.zFinal, D.lblObj);
           progText.textContent = `${{Math.round(progress * 100)}}%`;
+          updateNarration();
         }}
 
         function step(ts) {{
@@ -1611,7 +1674,8 @@ def render_simulacion_instantanea_html(d):
           if (lastTime === null) lastTime = ts;
           const dt = ts - lastTime;
           lastTime = ts;
-          progress = Math.min(1, progress + dt / durationMs);
+          const activeDuration = slowMode ? slowDurationMs : normalDurationMs;
+          progress = Math.min(1, progress + dt / activeDuration);
           drawAll();
           if (progress < 1) {{
             requestAnimationFrame(step);
@@ -1622,21 +1686,38 @@ def render_simulacion_instantanea_html(d):
         }}
 
         document.getElementById("btnPlay").addEventListener("click", () => {{
+          slowMode = false;
           if (progress >= 1) progress = 0;
           if (!playing) {{
             playing = true;
             lastTime = null;
             requestAnimationFrame(step);
+          }} else {{
+            drawAll();
+          }}
+        }});
+
+        document.getElementById("btnSlow").addEventListener("click", () => {{
+          slowMode = true;
+          if (progress >= 1) progress = 0;
+          if (!playing) {{
+            playing = true;
+            lastTime = null;
+            requestAnimationFrame(step);
+          }} else {{
+            drawAll();
           }}
         }});
 
         document.getElementById("btnPause").addEventListener("click", () => {{
           playing = false;
           lastTime = null;
+          drawAll();
         }});
 
         document.getElementById("btnReset").addEventListener("click", () => {{
           playing = false;
+          slowMode = false;
           lastTime = null;
           progress = 0;
           drawAll();
@@ -2064,7 +2145,7 @@ elif st.session_state["pagina"] == "simulacion":
 
         components.html(
             render_simulacion_instantanea_html(d),
-            height=620,
+            height=665,
             scrolling=False
         )
 
