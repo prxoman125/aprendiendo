@@ -354,7 +354,7 @@ def render_simulacion_instantanea_html(d):
       <meta charset="utf-8" />
       <style>
         * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
-        body {{ background: #000000; color: #ffffff; overflow: hidden; }}
+        body {{ background: #000000; color: #ffffff; margin: 0; padding-bottom: 8px; }}
         .sim-card {{
           background: #0b0b0e;
           border: 1px solid #26262e;
@@ -877,6 +877,6 @@ else:
         # Gráfica + botones + 3 tarjetas renderizados en el mismo HTML (0 ms de salto o desfase)
         components.html(
             render_simulacion_instantanea_html(d),
-            height=540,
+            height=620,
             scrolling=False
         )
