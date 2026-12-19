@@ -98,7 +98,7 @@ TEXTOS = {
         "drag_help": "G1 para proyectiles de base plana/estándar; G7 para proyectiles aerodinámicos de cola de bote.",
         "drag_opciones": ["G1", "G7"],
         "temp_label": "Temperatura (°C)",
-        "temp_help": "Temperatura ambiente; mayor temperatura reduce la densidad del aire y disminuye el frenado.",
+        "temp_help": "Temperatura ambiente; afecta la velocidad del sonido y la densidad del aire.",
         "altitud_label": "Altitud (m s.n.m.)",
         "altitud_help": "Altura sobre el nivel del mar; a mayor altitud el aire es menos denso.",
         "viento_vel_label": "Velocidad del viento (m/s)",
@@ -108,7 +108,7 @@ TEXTOS = {
         "angulo_tiro_label": "Ángulo de tiro (°)",
         "angulo_tiro_help": "Inclinación del disparo (+ sube, - baja); reduce la gravedad efectiva perpendicular en un factor cos(θ).",
         "cero_dist_label": "Distancia de cero",
-        "cero_dist_help": "Distancia a la que el proyectil cruza la línea de mira (en la unidad de distancia elegida).",
+        "cero_dist_help": "Distancia a la que el proyectil cruza la línea de mira (se calcula el ángulo de elevación real).",
         "dir_ajuste_label": "Dirección de corrección",
         "dir_ajuste_help": "Indica hacia dónde mover el punto de impacto en la mira.",
         "dir_ajuste_opciones": [
@@ -151,7 +151,7 @@ TEXTOS = {
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
         "volver_principal": "Volver a parámetros",
         "sim_titulo": "Simulación de Trayectoria",
-        "sim_subtitulo": "Vista dual sincronizada (perfil y superior) con desaceleración real.",
+        "sim_subtitulo": "Vista dual sincronizada (perfil y superior) con elevación de cero y viento vectorial.",
         "play_label": "Reproducir",
         "pausa_label": "Pausar",
         "reiniciar_label": "Reiniciar",
@@ -192,7 +192,7 @@ TEXTOS = {
         "drag_help": "G1 for flat-base/standard projectiles; G7 for boat-tail VLD projectiles.",
         "drag_opciones": ["G1", "G7"],
         "temp_label": "Temperature (°C)",
-        "temp_help": "Ambient temperature; higher temperature lowers air density and reduces drag braking.",
+        "temp_help": "Ambient temperature; affects speed of sound and air density.",
         "altitud_label": "Altitude (m ASL)",
         "altitud_help": "Elevation above sea level; higher altitude means thinner air.",
         "viento_vel_label": "Wind speed (m/s)",
@@ -202,7 +202,7 @@ TEXTOS = {
         "angulo_tiro_label": "Shot angle (°)",
         "angulo_tiro_help": "Uphill (+)/downhill (-) inclination; scales perpendicular gravity by cos(θ).",
         "cero_dist_label": "Zero distance",
-        "cero_dist_help": "Range where the bullet crosses the line of sight (in the selected distance unit).",
+        "cero_dist_help": "Range where the bullet crosses the line of sight (solves actual elevation angle).",
         "dir_ajuste_label": "Correction direction",
         "dir_ajuste_help": "Indicates which direction to adjust impact on the scope.",
         "dir_ajuste_opciones": [
@@ -245,7 +245,7 @@ TEXTOS = {
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
         "volver_principal": "Back to parameters",
         "sim_titulo": "Trajectory Simulation",
-        "sim_subtitulo": "Synchronized dual view (side & top-down) with aerodynamic deceleration.",
+        "sim_subtitulo": "Synchronized dual view (side & top-down) with zero elevation and vector wind.",
         "play_label": "Play",
         "pausa_label": "Pause",
         "reiniciar_label": "Reset",
@@ -292,116 +292,216 @@ def volver_a_principal():
     st.session_state["pagina"] = "principal"
 
 
-def calcular_densidad_aire(temp_c: float, altitud_m: float) -> float:
-    """Modelo atmosférico simplificado (kg/m^3) respecto a atmósfera estándar al nivel del mar (~1.225 kg/m^3)."""
+def calcular_atmosfera(temp_c: float, altitud_m: float):
+    """Calcula densidad del aire (kg/m^3) y velocidad del sonido (m/s)."""
     temp_k = max(temp_c + 273.15, 180.0)
     presion_pa = 101325.0 * ((max(1.0 - 2.25577e-5 * altitud_m, 0.1)) ** 5.25588)
     r_especifica = 287.058
-    return presion_pa / (r_especifica * temp_k)
+    densidad_aire = presion_pa / (r_especifica * temp_k)
+    velocidad_sonido = 20.0502 * math.sqrt(temp_k)
+    return densidad_aire, velocidad_sonido
 
 
-def integrar_trayectoria(
-    dist_total_m: float,
+def factor_arrastre_mach(mach: float, drag_tabla: str) -> float:
+    """Curva suave de multiplicador de arrastre según número de Mach y función G1/G7."""
+    m = max(mach, 0.05)
+    # Transición transónica alrededor de Mach 1
+    transonica = 1.0 + 0.48 * math.exp(-((m - 1.02) ** 2) / 0.045)
+    supersonica = 0.72 + 0.22 * math.exp(-max(m - 1.2, 0.0) / 1.8)
+    base_g1 = (0.35 + 0.65 * (m ** 0.35)) * transonica * supersonica
+    if drag_tabla == "G7":
+        # Los proyectiles G7 mantienen menor resistencia en régimen supersónico/transónico
+        return base_g1 * (0.78 if m > 0.9 else 0.88)
+    return base_g1
+
+
+def simular_tramo_3d(
+    dist_objetivo_m: float,
     v0_mps: float,
+    elevacion_rad: float,
     bc: float,
     drag_tabla: str,
     densidad_aire: float,
+    velocidad_sonido: float,
     viento_vel_mps: float,
     viento_ang_deg: float,
     angulo_tiro_deg: float,
     altura_mira_m: float,
     factor_m_a_unidad_tam: float,
-    pasos: int = 160
+    pasos: int = 160,
+    dt: float = 0.001
 ):
-    """Integración numérica paso a paso a lo largo de la distancia con desaceleración por arrastre y viento."""
+    """
+    Integra la trayectoria 3D con velocidad relativa al aire (incluyendo viento)
+    y ángulo de elevación real desde la boca del cañón (-altura_mira_m).
+    """
     g = 9.80665
     theta_rad = math.radians(angulo_tiro_deg)
-    cos_theta = math.cos(theta_rad)
-    g_perp = g * cos_theta  # Componente perpendicular a la línea de tiro
+    g_perp = g * math.cos(theta_rad)
+    g_axial = -g * math.sin(theta_rad)
 
-    # Factor relativo de densidad respecto a ICAO estándar (1.225 kg/m^3)
     factor_densidad = densidad_aire / 1.225
-    # G7 es más eficiente aerodinámicamente que G1 al mismo BC numérico
-    factor_tabla = 0.84 if drag_tabla == "G7" else 1.0
-    bc_efectivo = max(bc, 0.05) / max(factor_densidad * factor_tabla, 0.15)
+    bc_seguro = max(bc, 0.05)
 
-    # Componentes del viento: ang=0 -> de frente (-x), ang=90 -> cruzado (+z), ang=180 -> de cola (+x)
+    # Vector de viento en marco de referencia del tirador:
+    # ang=0 -> viento de frente (-vx), ang=90 -> desde la derecha (+vz), ang=180 -> de cola (+vx), ang=270 -> desde la izquierda (-vz)
     wind_rad = math.radians(viento_ang_deg)
-    viento_axial = -viento_vel_mps * math.cos(wind_rad)
-    viento_lateral = viento_vel_mps * math.sin(wind_rad)
+    vwx = -viento_vel_mps * math.cos(wind_rad)
+    vwz = viento_vel_mps * math.sin(wind_rad)
+    vwy = 0.0
 
-    dt = 0.001  # Paso temporal de 1 ms
-    t_actual = 0.0
+    # Velocidad inicial en boca del cañón con ángulo de elevación respecto a la línea de mira
+    vx = max(v0_mps * math.cos(elevacion_rad), 20.0)
+    vy = v0_mps * math.sin(elevacion_rad)
+    vz = 0.0
+
     x_m = 0.0
-    v_actual = max(v0_mps, 30.0)
-
-    # Caída relativa desde la boca del cañón (iniciando en -altura_mira_m respecto a la línea de mira)
     y_m = -altura_mira_m
     z_m = 0.0
-
-    # Ángulo de elevación inicial para acercar el cruce de cero a la distancia deseada
-    # Aproximación rápida inicial:
-    t_est_total = dist_total_m / max(v0_mps * 0.88, 50.0)
-    elev_inicial_rad = math.atan((altura_mira_m + 0.5 * g_perp * (t_est_total ** 2)) / max(dist_total_m, 1.0))
-    vy_mps = v_actual * math.sin(elev_inicial_rad)
+    t_actual = 0.0
 
     muestras = [{
         "frac": 0.0,
         "x_m": 0.0,
         "t": 0.0,
-        "v": v_actual,
-        "y_u": -altura_mira_m * factor_m_a_unidad_tam,
-        "z_u": 0.0
+        "v": math.hypot(vx, vy, vz),
+        "y_u": y_m * factor_m_a_unidad_tam,
+        "z_u": z_m * factor_m_a_unidad_tam
     }]
 
     idx_objetivo = 1
-    max_iter = 25000
+    max_iter = 40000
     iter_count = 0
+
+    def paso_integracion(x_val, y_val, z_val, vx_val, vy_val, vz_val, t_val, h_dt):
+        # Velocidad del proyectil relativa al aire
+        vrx = vx_val - vwx
+        vry = vy_val - vwy
+        vrz = vz_val - vwz
+        v_rel = max(math.hypot(vrx, vry, vrz), 1.0)
+        mach = v_rel / max(velocidad_sonido, 250.0)
+
+        # Aceleración de arrastre proporcional a v_rel^2 / BC y densidad relativa
+        cd_factor = factor_arrastre_mach(mach, drag_tabla)
+        k_drag = (0.00034 * cd_factor * factor_densidad) / bc_seguro
+        a_drag_mag = k_drag * v_rel
+
+        ax = -a_drag_mag * vrx + g_axial
+        ay = -a_drag_mag * vry - g_perp
+        az = -a_drag_mag * vrz
+
+        vx_next = vx_val + ax * h_dt
+        vy_next = vy_val + ay * h_dt
+        vz_next = vz_val + az * h_dt
+
+        x_next = x_val + 0.5 * (vx_val + vx_next) * h_dt
+        y_next = y_val + 0.5 * (vy_val + vy_next) * h_dt
+        z_next = z_val + 0.5 * (vz_val + vz_next) * h_dt
+        t_next = t_val + h_dt
+
+        return x_next, y_next, z_next, vx_next, vy_next, vz_next, t_next
 
     while idx_objetivo <= pasos and iter_count < max_iter:
         iter_count += 1
         frac_meta = idx_objetivo / pasos
-        x_meta = dist_total_m * frac_meta
+        x_meta = dist_objetivo_m * frac_meta
 
-        # Velocidad relativa al aire a lo largo del eje
-        v_rel = max(v_actual - viento_axial, 20.0)
-        # Desaceleración aerodinámica simplificada tipo Siacci/G-drag proporcional a v^2 / BC
-        k_drag = (0.00038 * (v_rel / 800.0) ** 0.35) / bc_efectivo
-        a_drag = k_drag * (v_rel ** 2)
+        x_try, y_try, z_try, vx_try, vy_try, vz_try, t_try = paso_integracion(
+            x_m, y_m, z_m, vx, vy, vz, t_actual, dt
+        )
 
-        v_next = max(v_actual - a_drag * dt, 25.0)
-        v_prom = 0.5 * (v_actual + v_next)
-        dx = v_prom * dt
-
-        if x_m + dx >= x_meta and idx_objetivo <= pasos:
-            frac_paso = (x_meta - x_m) / max(dx, 1e-9)
-            dt_parcial = dt * frac_paso
-            t_actual += dt_parcial
-            v_actual = v_actual - a_drag * dt_parcial
-            vy_mps -= g_perp * dt_parcial
-            y_m += vy_mps * dt_parcial
-            # Deriva lateral acumulada por viento cruzado durante el tiempo de vuelo
-            z_m += viento_lateral * 0.045 * (t_actual ** 1.15)
+        if x_try >= x_meta and x_try > x_m:
+            frac_paso = min(max((x_meta - x_m) / (x_try - x_m), 0.0), 1.0)
+            h_parcial = dt * frac_paso
+            x_m, y_m, z_m, vx, vy, vz, t_actual = paso_integracion(
+                x_m, y_m, z_m, vx, vy, vz, t_actual, h_parcial
+            )
             x_m = x_meta
-
             muestras.append({
                 "frac": frac_meta,
                 "x_m": x_m,
                 "t": t_actual,
-                "v": v_actual,
+                "v": math.hypot(vx, vy, vz),
                 "y_u": y_m * factor_m_a_unidad_tam,
                 "z_u": z_m * factor_m_a_unidad_tam
             })
             idx_objetivo += 1
         else:
-            t_actual += dt
-            v_actual = v_next
-            vy_mps -= g_perp * dt
-            y_m += vy_mps * dt
-            z_m += viento_lateral * 0.045 * (t_actual ** 1.15)
-            x_m += dx
+            x_m, y_m, z_m, vx, vy, vz, t_actual = x_try, y_try, z_try, vx_try, vy_try, vz_try, t_try
+            if vx <= 1.0 and t_actual > 5.0:
+                break
 
-    return muestras, t_actual, v_actual
+    v_final_mps = math.hypot(vx, vy, vz)
+    return muestras, t_actual, v_final_mps, y_m
+
+
+def resolver_angulo_cero(
+    cero_dist_m: float,
+    v0_mps: float,
+    bc: float,
+    drag_tabla: str,
+    densidad_aire: float,
+    velocidad_sonido: float,
+    viento_vel_mps: float,
+    viento_ang_deg: float,
+    angulo_tiro_deg: float,
+    altura_mira_m: float,
+    factor_m_a_unidad_tam: float
+) -> float:
+    """
+    Resuelve el ángulo de elevación inicial (en radianes) necesario para que
+    la trayectoria cruce y = 0 en la distancia de cero (cero_dist_m).
+    """
+    if cero_dist_m <= 0.5:
+        return 0.0
+
+    def y_en_cero(elev_rad):
+        _, _, _, y_fin = simular_tramo_3d(
+            dist_objetivo_m=cero_dist_m,
+            v0_mps=v0_mps,
+            elevacion_rad=elev_rad,
+            bc=bc,
+            drag_tabla=drag_tabla,
+            densidad_aire=densidad_aire,
+            velocidad_sonido=velocidad_sonido,
+            viento_vel_mps=viento_vel_mps,
+            viento_ang_deg=viento_ang_deg,
+            angulo_tiro_deg=angulo_tiro_deg,
+            altura_mira_m=altura_mira_m,
+            factor_m_a_unidad_tam=factor_m_a_unidad_tam,
+            pasos=10,
+            dt=0.002
+        )
+        return y_fin
+
+    low = math.radians(-2.0)
+    high = math.radians(15.0)
+    f_low = y_en_cero(low)
+    f_high = y_en_cero(high)
+
+    # Expandir límite superior si aún no supera y = 0
+    expansiones = 0
+    while f_high < 0.0 and expansiones < 12:
+        low = high
+        f_low = f_high
+        high += math.radians(5.0)
+        f_high = y_en_cero(high)
+        expansiones += 1
+
+    # Bisección para precisión sub-milimétrica
+    for _ in range(32):
+        mid = 0.5 * (low + high)
+        f_mid = y_en_cero(mid)
+        if abs(f_mid) < 1e-4:
+            return mid
+        if f_low * f_mid <= 0.0:
+            high = mid
+            f_high = f_mid
+        else:
+            low = mid
+            f_low = f_mid
+
+    return 0.5 * (low + high)
 
 
 def obtener_calculos():
@@ -442,40 +542,56 @@ def obtener_calculos():
         factor_m_a_unidad_tam = 1.0 / 0.0254
         unidad_tam_corta = "in"
 
-    densidad_aire = calcular_densidad_aire(temp_c, altitud_m)
+    densidad_aire, velocidad_sonido = calcular_atmosfera(temp_c, altitud_m)
 
-    muestras, tiempo_vuelo_s, v_final_mps = integrar_trayectoria(
-        dist_total_m=dist_m,
+    # 1. Resolver el ángulo de elevación real para el cero configurado
+    elevacion_cero_rad = resolver_angulo_cero(
+        cero_dist_m=cero_dist_m,
         v0_mps=velocidad_ref,
         bc=bc,
         drag_tabla=drag_tabla,
         densidad_aire=densidad_aire,
+        velocidad_sonido=velocidad_sonido,
+        viento_vel_mps=viento_vel,
+        viento_ang_deg=viento_ang,
+        angulo_tiro_deg=angulo_tiro,
+        altura_mira_m=altura_mira_m,
+        factor_m_a_unidad_tam=factor_m_a_unidad_tam
+    )
+
+    # 2. Simular la trayectoria completa hasta la distancia del objetivo con esa elevación real
+    muestras, tiempo_vuelo_s, v_final_mps, _ = simular_tramo_3d(
+        dist_objetivo_m=dist_m,
+        v0_mps=velocidad_ref,
+        elevacion_rad=elevacion_cero_rad,
+        bc=bc,
+        drag_tabla=drag_tabla,
+        densidad_aire=densidad_aire,
+        velocidad_sonido=velocidad_sonido,
         viento_vel_mps=viento_vel,
         viento_ang_deg=viento_ang,
         angulo_tiro_deg=angulo_tiro,
         altura_mira_m=altura_mira_m,
         factor_m_a_unidad_tam=factor_m_a_unidad_tam,
-        pasos=150
+        pasos=150,
+        dt=0.001
     )
 
-    # Compensación por distancia de cero: se resta la ordenada en la distancia de cero
-    # para que y = 0 coincida aproximadamente en la distancia calibrada.
-    if abs(cero_dist_m - dist_m) < 1e-6:
-        y_cero_u = muestras[-1]["y_u"]
-    else:
-        frac_cero = min(max(cero_dist_m / max(dist_m, 1.0), 0.0), 1.0)
-        idx_c = min(int(frac_cero * (len(muestras) - 1)), len(muestras) - 1)
-        y_cero_u = muestras[idx_c]["y_u"]
-
     x_vals = [distancia * m["frac"] for m in muestras]
-    y_proyectil_vals = [m["y_u"] - y_cero_u for m in muestras]
+    y_proyectil_vals = [m["y_u"] for m in muestras]
     z_aire_vals = [m["z_u"] for m in muestras]
 
     y_final_u = y_proyectil_vals[-1]
     z_final_u = z_aire_vals[-1]
 
-    # Combinamos desviación vertical y deriva lateral para corrección angular total
-    desv_combinada_m = math.hypot(y_final_u / factor_m_a_unidad_tam, z_final_u / factor_m_a_unidad_tam)
+    # Corrección angular vertical y lateral separadas
+    y_final_m = y_final_u / factor_m_a_unidad_tam
+    z_final_m = z_final_u / factor_m_a_unidad_tam
+
+    angulo_elev_rad = math.atan(y_final_m / max(dist_m, 1.0))
+    angulo_deriva_rad = math.atan(z_final_m / max(dist_m, 1.0))
+
+    desv_combinada_m = math.hypot(y_final_m, z_final_m)
     angulo_rad = math.atan(desv_combinada_m / max(dist_m, 1.0))
     mrad_exacto = angulo_rad * 1000.0
     moa_exacto = math.degrees(angulo_rad) * 60.0
@@ -485,24 +601,42 @@ def obtener_calculos():
 
     if idx_torreta == 0:
         clics = mrad_exacto / 0.1
-        angulo_clic_rad = round(clics) * 0.1 * 0.001
+        angulo_clic_elev_rad = round(angulo_elev_rad * 1000.0 / 0.1) * 0.1 * 0.001
     elif idx_torreta == 1:
         clics = mrad_exacto / 0.05
-        angulo_clic_rad = round(clics) * 0.05 * 0.001
+        angulo_clic_elev_rad = round(angulo_elev_rad * 1000.0 / 0.05) * 0.05 * 0.001
     elif idx_torreta == 2:
         clics = moa_exacto / 0.25
-        angulo_clic_rad = math.radians(round(clics) * 0.25 / 60.0)
+        angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.25) * 0.25 / 60.0)
     elif idx_torreta == 3:
         clics = moa_exacto / 0.125
-        angulo_clic_rad = math.radians(round(clics) * 0.125 / 60.0)
+        angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.125) * 0.125 / 60.0)
     else:
         clics = moa_exacto / 0.50
-        angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
+        angulo_clic_elev_rad = math.radians(round(math.degrees(angulo_elev_rad) * 60.0 / 0.50) * 0.50 / 60.0)
 
-    y_rel_vals = [val * 0.85 for val in y_proyectil_vals]
+    # Trayectoria sin efecto de viento (referencia de caída vertical pura)
+    muestras_sin_viento, _, _, _ = simular_tramo_3d(
+        dist_objetivo_m=dist_m,
+        v0_mps=velocidad_ref,
+        elevacion_rad=elevacion_cero_rad,
+        bc=bc,
+        drag_tabla=drag_tabla,
+        densidad_aire=densidad_aire,
+        velocidad_sonido=velocidad_sonido,
+        viento_vel_mps=0.0,
+        viento_ang_deg=viento_ang,
+        angulo_tiro_deg=angulo_tiro,
+        altura_mira_m=altura_mira_m,
+        factor_m_a_unidad_tam=factor_m_a_unidad_tam,
+        pasos=150,
+        dt=0.001
+    )
+    y_rel_vals = [m["y_u"] for m in muestras_sin_viento]
+
     y_ajuste_vals = []
     for i, m in enumerate(muestras):
-        ajuste_u = (m["x_m"] * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
+        ajuste_u = (m["x_m"] * math.tan(angulo_clic_elev_rad)) * factor_m_a_unidad_tam
         y_ajuste_vals.append(y_proyectil_vals[i] - ajuste_u)
 
     max_y = max([tamano, 0.0] + y_proyectil_vals + y_ajuste_vals + [1.0])
@@ -524,6 +658,8 @@ def obtener_calculos():
         "temp_c": temp_c,
         "altitud_m": altitud_m,
         "densidad_aire": densidad_aire,
+        "velocidad_sonido": velocidad_sonido,
+        "elevacion_cero_moa": math.degrees(elevacion_cero_rad) * 60.0,
         "viento_vel": viento_vel,
         "viento_ang": viento_ang,
         "angulo_tiro": angulo_tiro,
@@ -532,6 +668,8 @@ def obtener_calculos():
         "unidad_tam_corta": unidad_tam_corta,
         "mrad_exacto": mrad_exacto,
         "moa_exacto": moa_exacto,
+        "mrad_elev": math.degrees(angulo_elev_rad) * 60.0 * 0.0290888,
+        "mrad_deriva": angulo_deriva_rad * 1000.0,
         "valor_1_mrad_cm": valor_1_mrad_cm,
         "valor_1_moa_cm": valor_1_moa_cm,
         "clics": clics,
@@ -721,12 +859,12 @@ def render_simulacion_instantanea_html(d):
         <div class="metric-card">
           <div class="metric-label">{t["dist_recorrida_label"]}</div>
           <div class="metric-value">{d["distancia"]:g} {d["unidad_dist_corta"]}</div>
-          <div class="metric-caption">{t["dist_recorrida_desc"]} {d["cero_dist"]:g} {d["unidad_dist_corta"]} · {t["dir_ajuste_label"]}: {d["dir_ajuste"]}</div>
+          <div class="metric-caption">{t["dist_recorrida_desc"]} {d["cero_dist"]:g} {d["unidad_dist_corta"]} ({d["elevacion_cero_moa"]:.2f} MOA) · {t["dir_ajuste_label"]}: {d["dir_ajuste"]}</div>
         </div>
         <div class="metric-card">
           <div class="metric-label">{t["desv_final_label"]}</div>
           <div class="metric-value">{d["y_final_u"]:.1f} / {d["z_final_u"]:.1f} {d["unidad_tam_corta"]}</div>
-          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {d["angulo_tiro"]:g}°</div>
+          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {t["angulo_tiro"]:g}°</div>
         </div>
       </div>
 
@@ -1198,7 +1336,10 @@ if st.session_state["pagina"] == "principal":
             col_titulo, col_ir_sim = st.columns([4, 1])
             with col_titulo:
                 st.title(t["titulo"])
-                st.caption(f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** · Cero: **{d['cero_dist']:g} {d['unidad_dist_corta']}**")
+                st.caption(
+                    f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** · "
+                    f"Cero: **{d['cero_dist']:g} {d['unidad_dist_corta']}** ({d['elevacion_cero_moa']:.2f} MOA)"
+                )
             with col_ir_sim:
                 st.write("")
                 st.button(
