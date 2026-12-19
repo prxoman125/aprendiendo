@@ -1351,8 +1351,20 @@ def activar_copiloto_desde_bot():
         st.session_state["bot_estado"] = "locked"
 
 
+def _calcular_offset_optico(d: dict):
+    """Calcula desplazamientos sutiles (-4.5 px a +4.5 px) del lente según deriva/viento y caída vertical."""
+    signo_z = -1.0 if d["dir_deriva_real"] == "Izquierda" else 1.0
+    mag_z = min(1.0, abs(d["z_final_u"]) / max(abs(d["distancia"]) * 0.4, 25.0))
+    dx = round(signo_z * mag_z * 4.2, 2)
+
+    signo_y = -1.0 if d["y_final_u"] >= 0.0 else 1.0
+    mag_y = min(1.0, abs(d["y_final_u"]) / max(abs(d["distancia"]) * 0.6, 35.0))
+    dy = round(signo_y * mag_y * 3.2, 2)
+    return dx, dy
+
+
 def render_robot_spotter_flotante(d: dict):
-    """Renderiza un dron/robot táctico spotter flotante en SVG + CSS conectado al Copiloto y resultados."""
+    """Renderiza un dron/robot táctico spotter SVG + CSS de grado óptico/sci-fi conectado al Copiloto y resultados."""
     resumen_corto = generar_resumen_robot(d)
     estado = st.session_state.get("bot_estado", "locked")
     if st.session_state.get("ai_respuesta") and estado not in ("thinking", "locked"):
@@ -1361,6 +1373,7 @@ def render_robot_spotter_flotante(d: dict):
     minimizado = bool(st.session_state.get("bot_minimizado", False))
     voz_activa = bool(st.session_state.get("bot_voz_activa", True))
     es = (d["idioma"] == "Español")
+    lens_dx, lens_dy = _calcular_offset_optico(d)
 
     firma_calc = (
         f"{d['distancia']}|{d['cero_dist']}|{d['velocidad_ref']}|{d['bc']}|"
@@ -1373,27 +1386,42 @@ def render_robot_spotter_flotante(d: dict):
         "state": estado,
         "sig": firma_calc,
         "isEs": es,
+        "lensDx": lens_dx,
+        "lensDy": lens_dy,
     }
     data_json = json.dumps(payload)
 
+    estado_txt = (
+        ("OBJETIVO FIJADO" if estado == "locked" else ("CALCULANDO" if estado == "thinking" else "EN ESPERA"))
+        if es
+        else ("TARGET LOCKED" if estado == "locked" else ("COMPUTING" if estado == "thinking" else "STANDBY"))
+    )
+
     with st.container(border=True):
-        c_hdr, c_min, c_voz, c_chat = st.columns([4.8, 1.5, 1.5, 2.2], gap="small")
+        c_hdr, c_min, c_voz, c_chat = st.columns([5.2, 1.35, 1.35, 2.1], gap="small")
         with c_hdr:
-            st.caption(
-                f"**{'Dron Spotter Táctico IA' if es else 'Tactical Spotter Drone AI'}** · "
-                f"{'Estado: Objetivo fijado' if estado == 'locked' else ('Estado: Calculando' if estado == 'thinking' else 'Estado: En espera')}"
+            st.markdown(
+                f"<div style='display:flex;align-items:center;gap:8px;padding-top:4px;'>"
+                f"<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#38bdf8' stroke-width='2'>"
+                f"<circle cx='12' cy='12' r='7'/><circle cx='12' cy='12' r='2'/><path d='M12 2v3M12 19v3M2 12h3M19 12h3'/></svg>"
+                f"<span style='font-size:0.84rem;font-weight:600;letter-spacing:0.03em;'>"
+                f"{'SPOTTER TÁCTICO IA' if es else 'TACTICAL SPOTTER AI'}</span>"
+                f"<span style='font-size:0.74rem;color:#94a3b8;'>· {estado_txt}</span></div>",
+                unsafe_allow_html=True
             )
         with c_min:
             st.button(
-                "🗖 Expandir" if minimizado else "🗕 Minimizar",
+                "⤢" if minimizado else "⤡",
                 key="btn_bot_min",
+                help=("Expandir dron spotter" if minimizado else "Minimizar dron spotter") if es else ("Expand spotter drone" if minimizado else "Minimize spotter drone"),
                 use_container_width=True,
                 on_click=toggle_bot_minimizado
             )
         with c_voz:
             st.button(
-                "🔊 Voz ON" if voz_activa else "🔇 Voz OFF",
+                "🔊" if voz_activa else "🔇",
                 key="btn_bot_voz",
+                help=("Silenciar voz" if voz_activa else "Activar voz") if es else ("Mute voice" if voz_activa else "Unmute voice"),
                 use_container_width=True,
                 on_click=toggle_bot_voz
             )
@@ -1401,6 +1429,7 @@ def render_robot_spotter_flotante(d: dict):
             st.button(
                 "💬 Copiloto IA",
                 key="btn_bot_chat",
+                help="Abrir y sincronizar Copiloto Balístico IA" if es else "Open and sync Ballistic AI Copilot",
                 use_container_width=True,
                 on_click=activar_copiloto_desde_bot
             )
@@ -1414,139 +1443,295 @@ def render_robot_spotter_flotante(d: dict):
               <style>
                 * {{ box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
                 body {{ background: transparent; color: #ffffff; overflow: hidden; }}
+
+                :root {{
+                  --accent: #38bdf8;
+                  --accent-soft: rgba(56, 189, 248, 0.28);
+                  --border-glass: rgba(56, 189, 248, 0.34);
+                }}
+                .state-thinking {{
+                  --accent: #f59e0b;
+                  --accent-soft: rgba(245, 158, 11, 0.30);
+                  --border-glass: rgba(245, 158, 11, 0.42);
+                }}
+                .state-locked {{
+                  --accent: #34d399;
+                  --accent-soft: rgba(52, 211, 153, 0.28);
+                  --border-glass: rgba(52, 211, 153, 0.40);
+                }}
+
                 .spotter-dock {{
                   position: fixed;
                   right: 12px;
-                  bottom: 8px;
+                  bottom: 6px;
                   display: flex;
                   align-items: flex-end;
                   gap: 10px;
                   z-index: 9999;
                 }}
+
                 .speech-bubble {{
-                  max-width: 315px;
-                  background: rgba(12, 17, 26, 0.96);
-                  border: 1px solid rgba(56, 189, 248, 0.45);
-                  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.65);
-                  border-radius: 12px 12px 2px 12px;
+                  max-width: 325px;
+                  background: rgba(11, 16, 26, 0.76);
+                  backdrop-filter: blur(10px);
+                  -webkit-backdrop-filter: blur(10px);
+                  border: 1px solid var(--border-glass);
+                  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+                  border-radius: 12px 12px 3px 12px;
                   padding: 9px 12px;
                   font-size: 11.5px;
-                  line-height: 1.38;
-                  color: #e2e8f0;
+                  line-height: 1.4;
+                  color: #f1f5f9;
                   cursor: pointer;
-                  transition: border-color 0.2s ease, transform 0.2s ease;
+                  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
                 }}
                 .speech-bubble:hover {{
-                  border-color: #38bdf8;
-                  transform: translateY(-1px);
+                  border-color: var(--accent);
+                  transform: translateY(-1.5px);
+                  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72), 0 0 14px var(--accent-soft);
                 }}
                 .bubble-meta {{
                   display: flex;
                   justify-content: space-between;
                   align-items: center;
                   font-size: 9.5px;
-                  color: #7dd3fc;
-                  margin-bottom: 3px;
-                  font-weight: 600;
+                  letter-spacing: 0.04em;
+                  color: var(--accent);
+                  margin-bottom: 4px;
+                  font-weight: 700;
                 }}
-                .drone-wrap {{
-                  width: 76px;
-                  height: 82px;
+                .bubble-action {{
+                  display: inline-flex;
+                  align-items: center;
+                  gap: 4px;
+                  font-size: 9.5px;
+                  color: #cbd5e1;
+                  font-weight: 500;
+                }}
+
+                .drone-stage {{
+                  position: relative;
+                  width: 84px;
+                  height: 94px;
+                  display: flex;
+                  flex-direction: column;
+                  align-items: center;
+                  justify-content: flex-start;
                   cursor: pointer;
-                  animation: floatIdle 2.8s ease-in-out infinite;
-                  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.75));
                   flex-shrink: 0;
                 }}
-                .drone-wrap:hover {{
-                  transform: scale(1.05);
+
+                .drone-wrap {{
+                  width: 82px;
+                  height: 82px;
+                  animation: floatOrganic 3.2s ease-in-out infinite;
+                  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.78));
+                  transition: transform 0.25s ease;
                 }}
-                @keyframes floatIdle {{
-                  0%, 100% {{ transform: translateY(0px); }}
-                  50% {{ transform: translateY(-5px); }}
+                .drone-stage:hover .drone-wrap {{
+                  transform: scale(1.04);
                 }}
-                .ant-tip {{
-                  transform-origin: 38px 10px;
+
+                @keyframes floatOrganic {{
+                  0%, 100% {{ transform: translateY(0px) rotate(0deg); }}
+                  35% {{ transform: translateY(-4px) rotate(-0.8deg); }}
+                  70% {{ transform: translateY(-1.5px) rotate(0.7deg); }}
                 }}
-                .state-thinking .ant-tip {{
-                  animation: antBlink 0.55s ease-in-out infinite alternate;
+
+                .ground-shadow {{
+                  width: 42px;
+                  height: 6px;
+                  margin-top: 2px;
+                  border-radius: 50%;
+                  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 75%);
+                  animation: shadowBreath 3.2s ease-in-out infinite;
                 }}
-                @keyframes antBlink {{
-                  0% {{ opacity: 0.35; fill: #facc15; }}
-                  100% {{ opacity: 1; fill: #38bdf8; }}
+                @keyframes shadowBreath {{
+                  0%, 100% {{ transform: scale(1); opacity: 0.75; }}
+                  35% {{ transform: scale(0.78); opacity: 0.42; }}
+                  70% {{ transform: scale(0.92); opacity: 0.62; }}
                 }}
-                .eye-pupil {{
+
+                .ant-beacon {{
+                  fill: var(--accent);
+                  transition: fill 0.25s ease;
+                }}
+                .state-idle .ant-beacon {{
+                  animation: beaconIdle 2.6s ease-in-out infinite;
+                }}
+                .state-thinking .ant-beacon {{
+                  animation: beaconFast 0.45s ease-in-out infinite alternate;
+                }}
+                .state-locked .ant-beacon {{
+                  animation: beaconLock 1.2s ease-out 2;
+                }}
+                @keyframes beaconIdle {{
+                  0%, 100% {{ opacity: 0.55; }}
+                  50% {{ opacity: 1; }}
+                }}
+                @keyframes beaconFast {{
+                  0% {{ opacity: 0.25; }}
+                  100% {{ opacity: 1; }}
+                }}
+                @keyframes beaconLock {{
+                  0% {{ opacity: 0.4; }}
+                  50% {{ opacity: 1; }}
+                  100% {{ opacity: 0.85; }}
+                }}
+
+                .visor-glass {{
+                  stroke: var(--accent);
+                  transition: stroke 0.25s ease;
+                }}
+                .state-idle .visor-glass {{
+                  animation: visorBreath 3.2s ease-in-out infinite;
+                }}
+                @keyframes visorBreath {{
+                  0%, 100% {{ opacity: 0.82; }}
+                  50% {{ opacity: 1; }}
+                }}
+
+                .optic-aim {{
+                  transform: translate(var(--lens-dx, 0px), var(--lens-dy, 0px));
+                  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+                }}
+
+                .eye-lid {{
                   transform-box: fill-box;
                   transform-origin: center;
-                  animation: eyeBlink 4.2s infinite;
                 }}
-                @keyframes eyeBlink {{
-                  0%, 92%, 100% {{ transform: scaleY(1); }}
-                  95%, 97% {{ transform: scaleY(0.12); }}
+                .state-idle .eye-lid {{
+                  animation: eyeBlinkOccasional 5.2s infinite;
                 }}
-                .state-thinking .eye-pupil {{
-                  animation: eyeScan 0.95s ease-in-out infinite alternate;
+                @keyframes eyeBlinkOccasional {{
+                  0%, 93%, 100% {{ transform: scaleY(1); }}
+                  95.5%, 97% {{ transform: scaleY(0.1); }}
                 }}
-                @keyframes eyeScan {{
-                  0% {{ transform: translateX(-4.5px) scaleY(0.85); }}
-                  100% {{ transform: translateX(4.5px) scaleY(0.85); }}
-                }}
-                .state-locked .visor-glow {{
-                  stroke: #4ade80;
-                }}
-                .state-locked .eye-pupil {{
-                  fill: #4ade80;
-                  animation: lockPulse 1.4s ease-in-out 2, eyeBlink 4.5s 2.8s infinite;
-                }}
-                @keyframes lockPulse {{
-                  0%, 100% {{ transform: scale(1); }}
-                  50% {{ transform: scale(1.22); }}
-                }}
-                .rotor-blade {{
+
+                .scan-ring {{
                   transform-box: fill-box;
                   transform-origin: center;
-                  animation: rotorSpin 0.28s linear infinite;
+                  opacity: 0;
                 }}
-                @keyframes rotorSpin {{
-                  from {{ transform: scaleX(1); }}
-                  50% {{ transform: scaleX(0.25); }}
-                  to {{ transform: scaleX(1); }}
+                .state-thinking .scan-ring {{
+                  opacity: 0.9;
+                  stroke: #f59e0b;
+                  animation: ringSpin 1.1s linear infinite;
+                }}
+                @keyframes ringSpin {{
+                  from {{ transform: rotate(0deg); }}
+                  to {{ transform: rotate(360deg); }}
+                }}
+
+                .lock-flash {{
+                  opacity: 0;
+                  stroke: #34d399;
+                }}
+                .state-locked .lock-flash {{
+                  animation: confirmFlash 1.1s ease-out 1;
+                }}
+                @keyframes confirmFlash {{
+                  0% {{ opacity: 0.95; }}
+                  100% {{ opacity: 0; }}
+                }}
+
+                .rotor-arc {{
+                  transform-box: fill-box;
+                  transform-origin: center;
+                  animation: rotorBlur 0.24s linear infinite;
+                }}
+                @keyframes rotorBlur {{
+                  0%, 100% {{ transform: scaleX(1); opacity: 0.85; }}
+                  50% {{ transform: scaleX(0.32); opacity: 0.45; }}
                 }}
               </style>
             </head>
             <body>
-              <div class="spotter-dock state-{estado}" id="spotterDock">
-                <div class="speech-bubble" id="speechBubble" title="{'Clic para escuchar en voz alta' if es else 'Click to speak aloud'}">
+              <div class="spotter-dock state-{estado}" id="spotterDock" style="--lens-dx:{lens_dx}px; --lens-dy:{lens_dy}px;">
+                <div class="speech-bubble" id="speechBubble" title="{'Clic para escuchar en voz alta' if es else 'Click to read aloud'}">
                   <div class="bubble-meta">
-                    <span>{"SPOTTER IA · ACTIVO" if es else "SPOTTER AI · ACTIVE"}</span>
-                    <span id="speakBadge">{"🔊 Leer" if voz_activa else "🔇 Silencio"}</span>
+                    <span>SPOTTER · {estado_txt}</span>
+                    <span class="bubble-action" id="speakBadge">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        {"<polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><path d='M15.54 8.46a5 5 0 0 1 0 7.07'/>" if voz_activa else "<polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><line x1='23' y1='9' x2='17' y2='15'/><line x1='17' y1='9' x2='23' y2='15'/>"}
+                      </svg>
+                      <span>{("Voz" if es else "Voice") if voz_activa else ("Silencio" if es else "Muted")}</span>
+                    </span>
                   </div>
                   <div id="bubbleText">{resumen_corto}</div>
                 </div>
 
-                <div class="drone-wrap" id="droneBtn" title="{'Clic para hablar / abrir Copiloto IA' if es else 'Click to speak / open AI Copilot'}">
-                  <svg viewBox="0 0 76 82" width="76" height="82" xmlns="http://www.w3.org/2000/svg">
-                    <line x1="20" y1="24" x2="8" y2="17" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
-                    <line x1="56" y1="24" x2="68" y2="17" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
-                    <ellipse class="rotor-blade" cx="8" cy="17" rx="7" ry="2" fill="#94a3b8"/>
-                    <ellipse class="rotor-blade" cx="68" cy="17" rx="7" ry="2" fill="#94a3b8"/>
+                <div class="drone-stage" id="droneBtn" title="{'Clic para hablar el resumen' if es else 'Click to speak summary'}">
+                  <div class="drone-wrap">
+                    <svg viewBox="0 0 82 82" width="82" height="82" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        <linearGradient id="hullMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stop-color="#273244"/>
+                          <stop offset="50%" stop-color="#141b26"/>
+                          <stop offset="100%" stop-color="#0b0f17"/>
+                        </linearGradient>
+                        <linearGradient id="trimMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stop-color="#64748b"/>
+                          <stop offset="100%" stop-color="#1e293b"/>
+                        </linearGradient>
+                        <radialGradient id="lensGlass" cx="35%" cy="30%" r="70%">
+                          <stop offset="0%" stop-color="#1e3a5f"/>
+                          <stop offset="65%" stop-color="#070d17"/>
+                          <stop offset="100%" stop-color="#03060b"/>
+                        </radialGradient>
+                      </defs>
 
-                    <line x1="38" y1="22" x2="38" y2="9" stroke="#94a3b8" stroke-width="2.2" stroke-linecap="round"/>
-                    <circle class="ant-tip" cx="38" cy="8" r="3.6" fill="#38bdf8"/>
+                      <!-- Brazos y rotores tácticos -->
+                      <line x1="21" y1="25" x2="9" y2="17" stroke="url(#trimMetal)" stroke-width="2.4" stroke-linecap="round"/>
+                      <line x1="61" y1="25" x2="73" y2="17" stroke="url(#trimMetal)" stroke-width="2.4" stroke-linecap="round"/>
+                      <circle cx="9" cy="17" r="2.2" fill="#475569"/>
+                      <circle cx="73" cy="17" r="2.2" fill="#475569"/>
+                      <ellipse class="rotor-arc" cx="9" cy="17" rx="7.5" ry="1.8" fill="none" stroke="#94a3b8" stroke-width="1.3"/>
+                      <ellipse class="rotor-arc" cx="73" cy="17" rx="7.5" ry="1.8" fill="none" stroke="#94a3b8" stroke-width="1.3"/>
 
-                    <path d="M18 34 C18 23, 58 23, 58 34 L62 46 C62 52, 56 56, 48 56 L28 56 C20 56, 14 52, 14 46 Z"
-                          fill="#161d29" stroke="#475569" stroke-width="1.8"/>
+                      <!-- Antena y baliza LED -->
+                      <line x1="41" y1="22" x2="41" y2="9" stroke="url(#trimMetal)" stroke-width="2.2" stroke-linecap="round"/>
+                      <rect x="39.2" y="15" width="3.6" height="2.4" rx="0.8" fill="#475569"/>
+                      <circle class="ant-beacon" cx="41" cy="7.5" r="3.4"/>
 
-                    <rect class="visor-glow" x="21" y="31" width="34" height="16" rx="7"
-                          fill="#070d16" stroke="#38bdf8" stroke-width="1.6"/>
+                      <!-- Chasis principal con degradado metálico y junta -->
+                      <path d="M20 34 C20 22, 62 22, 62 34 L66 47 C66 53, 60 57, 51 57 L31 57 C22 57, 16 53, 16 47 Z"
+                            fill="url(#hullMetal)" stroke="#475569" stroke-width="1.6"/>
+                      <path d="M22 45 L60 45" stroke="#334155" stroke-width="1.1" stroke-dasharray="4 3"/>
 
-                    <g class="eye-pupil">
-                      <circle cx="31" cy="39" r="3.4" fill="#38bdf8"/>
-                      <circle cx="45" cy="39" r="3.4" fill="#38bdf8"/>
-                    </g>
+                      <!-- Indicadores LED laterales -->
+                      <circle cx="19.5" cy="40" r="1.5" fill="#34d399"/>
+                      <circle cx="62.5" cy="40" r="1.5" fill="#38bdf8"/>
 
-                    <path d="M26 56 L22 65 M50 56 L54 65 M20 65 L56 65"
-                          stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>
-                  </svg>
+                      <!-- Visor óptico con anillo de enfoque y retícula mil-dot -->
+                      <rect class="visor-glass" x="23" y="29" width="36" height="18" rx="8"
+                            fill="url(#lensGlass)" stroke-width="1.6"/>
+                      <rect class="lock-flash" x="21.5" y="27.5" width="39" height="21" rx="9"
+                            fill="none" stroke-width="1.6"/>
+
+                      <g class="optic-aim">
+                        <g class="eye-lid">
+                          <!-- Retícula mil-dot sutil -->
+                          <line x1="27" y1="38" x2="55" y2="38" stroke="rgba(148,163,184,0.28)" stroke-width="0.7"/>
+                          <line x1="41" y1="31" x2="41" y2="45" stroke="rgba(148,163,184,0.28)" stroke-width="0.7"/>
+                          <circle cx="35" cy="38" r="0.7" fill="rgba(226,232,240,0.45)"/>
+                          <circle cx="47" cy="38" r="0.7" fill="rgba(226,232,240,0.45)"/>
+
+                          <!-- Anillo de escaneo y núcleo óptico -->
+                          <circle class="scan-ring" cx="41" cy="38" r="6.2" fill="none" stroke-width="1.2" stroke-dasharray="5 3"/>
+                          <circle cx="41" cy="38" r="4.3" fill="none" stroke="rgba(56,189,248,0.38)" stroke-width="1"/>
+                          <circle class="ant-beacon" cx="41" cy="38" r="2.7"/>
+                          <!-- Reflejo especular del lente -->
+                          <ellipse cx="38.8" cy="35.6" rx="1.4" ry="0.9" transform="rotate(-25 38.8 35.6)" fill="rgba(255,255,255,0.75)"/>
+                        </g>
+                      </g>
+
+                      <!-- Patines de aterrizaje -->
+                      <path d="M28 57 L24 66 M54 57 L58 66 M21 66 L61 66"
+                            stroke="url(#trimMetal)" stroke-width="1.8" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <div class="ground-shadow"></div>
                 </div>
               </div>
 
@@ -1587,7 +1772,7 @@ def render_robot_spotter_flotante(d: dict):
             </body>
             </html>
             """
-            components.html(html_robot, height=112, scrolling=False)
+            components.html(html_robot, height=114, scrolling=False)
 
 
 def generar_texto_flotante_grafica(tipo_grafica: str, d: dict) -> str:
