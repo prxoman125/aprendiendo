@@ -22,22 +22,18 @@ st.set_page_config(
 # --- CSS PARA ESTILOS, MODO OSCURO Y BOTONES ---
 st.markdown("""
     <style>
-        /* Ocultar barra superior nativa de Streamlit por completo */
         [data-testid="stHeader"] {
             display: none !important;
         }
-        /* Fondo negro monocromático para toda la aplicación */
         .stApp {
             background-color: #000000;
             color: #ffffff;
         }
-        /* Ajuste general del contenedor principal */
         .block-container {
             padding-top: 2rem;
             padding-left: 2rem;
             padding-right: 2rem;
         }
-        /* Ajuste de contenedores y textos */
         div[data-testid="stContainer"] {
             background-color: #121212;
             border: 1px solid #262626 !important;
@@ -46,7 +42,6 @@ st.markdown("""
         h1, h2, h3, h4, h5, h6, p, span, label {
             color: #ffffff !important;
         }
-        /* Botones de más y menos: el brillo solo ocurre al presionar (:active) y se quita al soltar */
         [data-testid="stNumberInput"] button {
             color: #888888 !important;
             background-color: transparent !important;
@@ -77,26 +72,51 @@ TEXTOS = {
         "idioma_label": "Idioma / Language",
         "idioma_help": "Selecciona el idioma de la interfaz y las descripciones.",
         "titulo": "Calculadora de Precisión MOA y MRAD",
-        "subtitulo": "Cálculo trigonométrico exacto y simulación de trayectoria.",
+        "subtitulo": "Modelo balístico con arrastre aerodinámico, atmósfera, viento, inclinación y cero.",
         "panel_entrada": "Parámetros",
+        "sec_objetivo": "Objetivo y mira",
+        "sec_proyectil": "Proyectil y arrastre",
+        "sec_atmosfera": "Atmósfera y viento",
+        "sec_tiro_cero": "Ángulo, cero y ajuste",
         "unidad_dist": "Unidad de distancia",
         "unidad_dist_help": "Elige si la distancia al objetivo se mide en metros (m) o yardas (yd).",
         "unidades_dist_opciones": ["Metros (m)", "Yardas (yd)"],
         "distancia": "Distancia al objetivo",
         "distancia_help": "Distancia en línea recta desde el punto de disparo hasta el objetivo.",
         "unidad_tam": "Unidad de desviación",
-        "unidad_tam_help": "Unidad de medida usada para la desviación del impacto, tamaño o altura de mira.",
+        "unidad_tam_help": "Unidad de medida usada para desviación, altura de mira o deriva.",
         "unidades_tam_opciones": ["Centímetros (cm)", "Milímetros (mm)", "Pulgadas (in)"],
-        "tamano": "Desviación o tamaño",
-        "tamano_help": "Separación entre el punto de impacto y el punto de mira, o tamaño total del objetivo/grupo.",
+        "tamano": "Desviación o tamaño ref.",
+        "tamano_help": "Referencia de desviación vertical u objetivo en la unidad elegida.",
         "altura_mira": "Altura de la mira",
-        "altura_mira_help": "Distancia vertical entre el eje del cañón y el centro de la mira (en la unidad de desviación elegida).",
-        "desv_aire": "Desviación por aire",
-        "desv_aire_help": "Desviación lateral estimada causada por el viento en el objetivo (en la unidad de desviación elegida).",
-        "factor_gravedad": "Factor de caída / gravedad",
-        "factor_gravedad_help": "Multiplicador de curvatura vertical (1.0 = referencia estándar) para explorar el arco en la vista de perfil.",
-        "velocidad_ref": "Velocidad de referencia (m/s)",
-        "velocidad_ref_help": "Velocidad inicial aproximada usada para estimar el tiempo de recorrido de la distancia.",
+        "altura_mira_help": "Distancia vertical entre el eje del cañón y el centro de la mira.",
+        "velocidad_ref": "Velocidad inicial v0 (m/s)",
+        "velocidad_ref_help": "Velocidad en boca del cañón (v0); se desacelera a lo largo del vuelo según BC, arrastre y densidad.",
+        "bc_label": "Coeficiente balístico (BC)",
+        "bc_help": "Capacidad del proyectil para vencer la resistencia del aire (valores típicos: 0.15 a 0.80).",
+        "drag_label": "Función de arrastre",
+        "drag_help": "G1 para proyectiles de base plana/estándar; G7 para proyectiles aerodinámicos de cola de bote.",
+        "drag_opciones": ["G1", "G7"],
+        "temp_label": "Temperatura (°C)",
+        "temp_help": "Temperatura ambiente; mayor temperatura reduce la densidad del aire y disminuye el frenado.",
+        "altitud_label": "Altitud (m s.n.m.)",
+        "altitud_help": "Altura sobre el nivel del mar; a mayor altitud el aire es menos denso.",
+        "viento_vel_label": "Velocidad del viento (m/s)",
+        "viento_vel_help": "Magnitud del viento a lo largo del trayecto.",
+        "viento_ang_label": "Ángulo del viento (°)",
+        "viento_ang_help": "0° = viento de frente, 90° = viento cruzado desde la derecha, 180° = de cola, 270° = desde la izquierda.",
+        "angulo_tiro_label": "Ángulo de tiro (°)",
+        "angulo_tiro_help": "Inclinación del disparo (+ sube, - baja); reduce la gravedad efectiva perpendicular en un factor cos(θ).",
+        "cero_dist_label": "Distancia de cero",
+        "cero_dist_help": "Distancia a la que el proyectil cruza la línea de mira (en la unidad de distancia elegida).",
+        "dir_ajuste_label": "Dirección de corrección",
+        "dir_ajuste_help": "Indica hacia dónde mover el punto de impacto en la mira.",
+        "dir_ajuste_opciones": [
+            "Arriba / Derecha",
+            "Arriba / Izquierda",
+            "Abajo / Derecha",
+            "Abajo / Izquierda"
+        ],
         "torreta": "Valor por clic",
         "torreta_help": "Cuánto cambia el punto de impacto en la mira por cada clic de la torreta.",
         "torreta_opciones": [
@@ -114,15 +134,15 @@ TEXTOS = {
         "clics_unidad": "clics",
         "clics_exacto": "Exacto:",
         "eje_x": "Distancia",
-        "eje_y": "Desviación",
-        "eje_z": "Desv. lateral",
-        "vista_perfil": "Vista de perfil (elevación / caída)",
-        "vista_superior": "Vista superior (desviación lateral por aire)",
+        "eje_y": "Desviación vertical",
+        "eje_z": "Desviación lateral",
+        "vista_perfil": "Vista de perfil (caída, cero e inclinación)",
+        "vista_superior": "Vista superior (deriva por viento en vuelo)",
         "linea_mira": "Línea de mira",
         "trayectoria_proyectil": "Trayectoria proyectada",
-        "trayectoria_relativa": "Desviación relativa",
+        "trayectoria_relativa": "Caída neta vs cero",
         "trayectoria_corregida": "Ajuste estimado por clic",
-        "desviacion_lateral_serie": "Deriva lateral por aire",
+        "desviacion_lateral_serie": "Deriva por viento",
         "proyectil_movil": "Proyectil en vuelo",
         "objetivo_label": "Objetivo",
         "punto_origen": "Origen",
@@ -131,41 +151,66 @@ TEXTOS = {
         "ir_simulacion_help": "Abre la vista dedicada a la animación sin mostrar los parámetros.",
         "volver_principal": "Volver a parámetros",
         "sim_titulo": "Simulación de Trayectoria",
-        "sim_subtitulo": "Vista dual sincronizada (perfil y superior) en Canvas a 60 FPS.",
+        "sim_subtitulo": "Vista dual sincronizada (perfil y superior) con desaceleración real.",
         "play_label": "Reproducir",
         "pausa_label": "Pausar",
         "reiniciar_label": "Reiniciar",
         "tiempo_vuelo_label": "Tiempo estimado de vuelo",
-        "tiempo_vuelo_desc": "Basado en distancia y velocidad de referencia",
+        "tiempo_vuelo_desc": "Velocidad final estimada:",
         "dist_recorrida_label": "Distancia total",
-        "dist_recorrida_desc": "Equivalente en metros:",
-        "desv_final_label": "Desviación final (Y / Aire)",
-        "desv_final_desc": "Caída/mira + aire:"
+        "dist_recorrida_desc": "Cero:",
+        "desv_final_label": "Caída / Deriva final",
+        "desv_final_desc": "Densidad aire:"
     },
     "English": {
         "idioma_label": "Idioma / Language",
         "idioma_help": "Select the language for the interface and parameter descriptions.",
         "titulo": "MOA & MRAD Precision Calculator",
-        "subtitulo": "Exact trigonometric calculation and trajectory simulation.",
+        "subtitulo": "Ballistic model with drag function, atmosphere, wind, shot angle, and zero.",
         "panel_entrada": "Parameters",
+        "sec_objetivo": "Target & optic",
+        "sec_proyectil": "Projectile & drag",
+        "sec_atmosfera": "Atmosphere & wind",
+        "sec_tiro_cero": "Shot angle, zero & adjustment",
         "unidad_dist": "Distance unit",
         "unidad_dist_help": "Choose whether target distance is measured in meters (m) or yards (yd).",
         "unidades_dist_opciones": ["Meters (m)", "Yards (yd)"],
         "distancia": "Target distance",
         "distancia_help": "Straight-line distance from the firing position to the target.",
         "unidad_tam": "Offset unit",
-        "unidad_tam_help": "Unit of measurement used for impact offset, size, or sight height.",
+        "unidad_tam_help": "Unit of measurement used for offset, sight height, or wind drift.",
         "unidades_tam_opciones": ["Centimeters (cm)", "Millimeters (mm)", "Inches (in)"],
-        "tamano": "Impact offset or size",
-        "tamano_help": "Distance between the point of impact and point of aim, or the target/group size.",
+        "tamano": "Offset / size ref.",
+        "tamano_help": "Vertical offset or target reference in the chosen unit.",
         "altura_mira": "Sight height",
-        "altura_mira_help": "Vertical distance between the bore centerline and the optic centerline (in the selected offset unit).",
-        "desv_aire": "Wind / air deflection",
-        "desv_aire_help": "Estimated lateral deflection caused by wind at the target (in the selected offset unit).",
-        "factor_gravedad": "Drop / gravity factor",
-        "factor_gravedad_help": "Vertical arc multiplier (1.0 = baseline reference) to inspect profile curvature.",
-        "velocidad_ref": "Reference velocity (m/s)",
-        "velocidad_ref_help": "Approximate muzzle/reference speed used to estimate travel time over the distance.",
+        "altura_mira_help": "Vertical distance between bore centerline and optic centerline.",
+        "velocidad_ref": "Muzzle velocity v0 (m/s)",
+        "velocidad_ref_help": "Initial velocity (v0); slows down along flight based on BC, drag table, and air density.",
+        "bc_label": "Ballistic coefficient (BC)",
+        "bc_help": "Projectile ability to overcome air drag (typical values: 0.15 to 0.80).",
+        "drag_label": "Drag function",
+        "drag_help": "G1 for flat-base/standard projectiles; G7 for boat-tail VLD projectiles.",
+        "drag_opciones": ["G1", "G7"],
+        "temp_label": "Temperature (°C)",
+        "temp_help": "Ambient temperature; higher temperature lowers air density and reduces drag braking.",
+        "altitud_label": "Altitude (m ASL)",
+        "altitud_help": "Elevation above sea level; higher altitude means thinner air.",
+        "viento_vel_label": "Wind speed (m/s)",
+        "viento_vel_help": "Wind speed acting along the trajectory.",
+        "viento_ang_label": "Wind angle (°)",
+        "viento_ang_help": "0° = headwind, 90° = crosswind from right, 180° = tailwind, 270° = from left.",
+        "angulo_tiro_label": "Shot angle (°)",
+        "angulo_tiro_help": "Uphill (+)/downhill (-) inclination; scales perpendicular gravity by cos(θ).",
+        "cero_dist_label": "Zero distance",
+        "cero_dist_help": "Range where the bullet crosses the line of sight (in the selected distance unit).",
+        "dir_ajuste_label": "Correction direction",
+        "dir_ajuste_help": "Indicates which direction to adjust impact on the scope.",
+        "dir_ajuste_opciones": [
+            "Up / Right",
+            "Up / Left",
+            "Down / Right",
+            "Down / Left"
+        ],
         "torreta": "Turret click value",
         "torreta_help": "How much the point of impact shifts per single click of your scope turret.",
         "torreta_opciones": [
@@ -183,15 +228,15 @@ TEXTOS = {
         "clics_unidad": "clicks",
         "clics_exacto": "Exact:",
         "eje_x": "Distance",
-        "eje_y": "Offset",
+        "eje_y": "Vertical offset",
         "eje_z": "Lateral drift",
-        "vista_perfil": "Side profile (elevation / drop)",
-        "vista_superior": "Top-down view (lateral wind deflection)",
+        "vista_perfil": "Side profile (drop, zero & shot angle)",
+        "vista_superior": "Top-down view (in-flight wind drift)",
         "linea_mira": "Line of sight",
         "trayectoria_proyectil": "Projected trajectory",
-        "trayectoria_relativa": "Relative offset",
+        "trayectoria_relativa": "Net drop vs zero",
         "trayectoria_corregida": "Estimated click adjustment",
-        "desviacion_lateral_serie": "Lateral wind drift",
+        "desviacion_lateral_serie": "Wind drift",
         "proyectil_movil": "Projectile in flight",
         "objetivo_label": "Target",
         "punto_origen": "Origin",
@@ -200,20 +245,20 @@ TEXTOS = {
         "ir_simulacion_help": "Opens the dedicated animation view without showing parameters.",
         "volver_principal": "Back to parameters",
         "sim_titulo": "Trajectory Simulation",
-        "sim_subtitulo": "Synchronized dual view (side & top-down) in Canvas at 60 FPS.",
+        "sim_subtitulo": "Synchronized dual view (side & top-down) with aerodynamic deceleration.",
         "play_label": "Play",
         "pausa_label": "Pause",
         "reiniciar_label": "Reset",
         "tiempo_vuelo_label": "Estimated flight time",
-        "tiempo_vuelo_desc": "Based on distance and reference velocity",
+        "tiempo_vuelo_desc": "Estimated final velocity:",
         "dist_recorrida_label": "Total distance",
-        "dist_recorrida_desc": "Equivalent in meters:",
-        "desv_final_label": "Final offset (Y / Wind)",
-        "desv_final_desc": "Drop/sight + wind:"
+        "dist_recorrida_desc": "Zero:",
+        "desv_final_label": "Final drop / drift",
+        "desv_final_desc": "Air density:"
     }
 }
 
-# --- ESTADO PERSISTENTE DE PÁGINA Y PARÁMETROS ---
+# --- ESTADO PERSISTENTE ---
 defaults = {
     "pagina": "principal",
     "idioma": "Español",
@@ -221,10 +266,17 @@ defaults = {
     "input_distancia": 100.0,
     "idx_tam": 0,
     "input_tamano": 10.0,
-    "input_altura_mira": 0.0,
-    "input_desv_aire": 4.0,
-    "input_factor_gravedad": 1.0,
+    "input_altura_mira": 5.0,
     "input_velocidad_ref": 800.0,
+    "input_bc": 0.420,
+    "idx_drag": 1,  # G7 por defecto
+    "input_temp": 20.0,
+    "input_altitud": 0.0,
+    "input_viento_vel": 4.0,
+    "input_viento_ang": 90.0,
+    "input_angulo_tiro": 0.0,
+    "input_cero_dist": 100.0,
+    "idx_dir_ajuste": 0,
     "idx_torreta": 0,
 }
 for k, v in defaults.items():
@@ -240,6 +292,118 @@ def volver_a_principal():
     st.session_state["pagina"] = "principal"
 
 
+def calcular_densidad_aire(temp_c: float, altitud_m: float) -> float:
+    """Modelo atmosférico simplificado (kg/m^3) respecto a atmósfera estándar al nivel del mar (~1.225 kg/m^3)."""
+    temp_k = max(temp_c + 273.15, 180.0)
+    presion_pa = 101325.0 * ((max(1.0 - 2.25577e-5 * altitud_m, 0.1)) ** 5.25588)
+    r_especifica = 287.058
+    return presion_pa / (r_especifica * temp_k)
+
+
+def integrar_trayectoria(
+    dist_total_m: float,
+    v0_mps: float,
+    bc: float,
+    drag_tabla: str,
+    densidad_aire: float,
+    viento_vel_mps: float,
+    viento_ang_deg: float,
+    angulo_tiro_deg: float,
+    altura_mira_m: float,
+    factor_m_a_unidad_tam: float,
+    pasos: int = 160
+):
+    """Integración numérica paso a paso a lo largo de la distancia con desaceleración por arrastre y viento."""
+    g = 9.80665
+    theta_rad = math.radians(angulo_tiro_deg)
+    cos_theta = math.cos(theta_rad)
+    g_perp = g * cos_theta  # Componente perpendicular a la línea de tiro
+
+    # Factor relativo de densidad respecto a ICAO estándar (1.225 kg/m^3)
+    factor_densidad = densidad_aire / 1.225
+    # G7 es más eficiente aerodinámicamente que G1 al mismo BC numérico
+    factor_tabla = 0.84 if drag_tabla == "G7" else 1.0
+    bc_efectivo = max(bc, 0.05) / max(factor_densidad * factor_tabla, 0.15)
+
+    # Componentes del viento: ang=0 -> de frente (-x), ang=90 -> cruzado (+z), ang=180 -> de cola (+x)
+    wind_rad = math.radians(viento_ang_deg)
+    viento_axial = -viento_vel_mps * math.cos(wind_rad)
+    viento_lateral = viento_vel_mps * math.sin(wind_rad)
+
+    dt = 0.001  # Paso temporal de 1 ms
+    t_actual = 0.0
+    x_m = 0.0
+    v_actual = max(v0_mps, 30.0)
+
+    # Caída relativa desde la boca del cañón (iniciando en -altura_mira_m respecto a la línea de mira)
+    y_m = -altura_mira_m
+    z_m = 0.0
+
+    # Ángulo de elevación inicial para acercar el cruce de cero a la distancia deseada
+    # Aproximación rápida inicial:
+    t_est_total = dist_total_m / max(v0_mps * 0.88, 50.0)
+    elev_inicial_rad = math.atan((altura_mira_m + 0.5 * g_perp * (t_est_total ** 2)) / max(dist_total_m, 1.0))
+    vy_mps = v_actual * math.sin(elev_inicial_rad)
+
+    muestras = [{
+        "frac": 0.0,
+        "x_m": 0.0,
+        "t": 0.0,
+        "v": v_actual,
+        "y_u": -altura_mira_m * factor_m_a_unidad_tam,
+        "z_u": 0.0
+    }]
+
+    idx_objetivo = 1
+    max_iter = 25000
+    iter_count = 0
+
+    while idx_objetivo <= pasos and iter_count < max_iter:
+        iter_count += 1
+        frac_meta = idx_objetivo / pasos
+        x_meta = dist_total_m * frac_meta
+
+        # Velocidad relativa al aire a lo largo del eje
+        v_rel = max(v_actual - viento_axial, 20.0)
+        # Desaceleración aerodinámica simplificada tipo Siacci/G-drag proporcional a v^2 / BC
+        k_drag = (0.00038 * (v_rel / 800.0) ** 0.35) / bc_efectivo
+        a_drag = k_drag * (v_rel ** 2)
+
+        v_next = max(v_actual - a_drag * dt, 25.0)
+        v_prom = 0.5 * (v_actual + v_next)
+        dx = v_prom * dt
+
+        if x_m + dx >= x_meta and idx_objetivo <= pasos:
+            frac_paso = (x_meta - x_m) / max(dx, 1e-9)
+            dt_parcial = dt * frac_paso
+            t_actual += dt_parcial
+            v_actual = v_actual - a_drag * dt_parcial
+            vy_mps -= g_perp * dt_parcial
+            y_m += vy_mps * dt_parcial
+            # Deriva lateral acumulada por viento cruzado durante el tiempo de vuelo
+            z_m += viento_lateral * 0.045 * (t_actual ** 1.15)
+            x_m = x_meta
+
+            muestras.append({
+                "frac": frac_meta,
+                "x_m": x_m,
+                "t": t_actual,
+                "v": v_actual,
+                "y_u": y_m * factor_m_a_unidad_tam,
+                "z_u": z_m * factor_m_a_unidad_tam
+            })
+            idx_objetivo += 1
+        else:
+            t_actual += dt
+            v_actual = v_next
+            vy_mps -= g_perp * dt
+            y_m += vy_mps * dt
+            z_m += viento_lateral * 0.045 * (t_actual ** 1.15)
+            x_m += dx
+
+    return muestras, t_actual, v_actual
+
+
 def obtener_calculos():
     idioma = st.session_state["idioma"]
     t = TEXTOS[idioma]
@@ -248,32 +412,71 @@ def obtener_calculos():
     idx_tam = st.session_state["idx_tam"]
     tamano = float(st.session_state["input_tamano"])
     altura_mira = float(st.session_state["input_altura_mira"])
-    desv_aire = float(st.session_state["input_desv_aire"])
-    factor_gravedad = float(st.session_state["input_factor_gravedad"])
     velocidad_ref = float(st.session_state["input_velocidad_ref"])
+    bc = float(st.session_state["input_bc"])
+    drag_tabla = t["drag_opciones"][st.session_state["idx_drag"]]
+    temp_c = float(st.session_state["input_temp"])
+    altitud_m = float(st.session_state["input_altitud"])
+    viento_vel = float(st.session_state["input_viento_vel"])
+    viento_ang = float(st.session_state["input_viento_ang"])
+    angulo_tiro = float(st.session_state["input_angulo_tiro"])
+    cero_dist = float(st.session_state["input_cero_dist"])
+    dir_ajuste = t["dir_ajuste_opciones"][st.session_state["idx_dir_ajuste"]]
     idx_torreta = st.session_state["idx_torreta"]
 
-    dist_m = distancia if idx_dist == 0 else distancia * 0.9144
+    factor_dist_a_m = 1.0 if idx_dist == 0 else 0.9144
+    dist_m = distancia * factor_dist_a_m
+    cero_dist_m = cero_dist * factor_dist_a_m
     unidad_dist_corta = "m" if idx_dist == 0 else "yd"
 
     if idx_tam == 0:
-        tam_m = tamano / 100.0
         altura_mira_m = altura_mira / 100.0
         factor_m_a_unidad_tam = 100.0
         unidad_tam_corta = "cm"
     elif idx_tam == 1:
-        tam_m = tamano / 1000.0
         altura_mira_m = altura_mira / 1000.0
         factor_m_a_unidad_tam = 1000.0
         unidad_tam_corta = "mm"
     else:
-        tam_m = tamano * 0.0254
         altura_mira_m = altura_mira * 0.0254
         factor_m_a_unidad_tam = 1.0 / 0.0254
         unidad_tam_corta = "in"
 
-    desplazamiento_total_m = tam_m + altura_mira_m
-    angulo_rad = math.atan(desplazamiento_total_m / dist_m)
+    densidad_aire = calcular_densidad_aire(temp_c, altitud_m)
+
+    muestras, tiempo_vuelo_s, v_final_mps = integrar_trayectoria(
+        dist_total_m=dist_m,
+        v0_mps=velocidad_ref,
+        bc=bc,
+        drag_tabla=drag_tabla,
+        densidad_aire=densidad_aire,
+        viento_vel_mps=viento_vel,
+        viento_ang_deg=viento_ang,
+        angulo_tiro_deg=angulo_tiro,
+        altura_mira_m=altura_mira_m,
+        factor_m_a_unidad_tam=factor_m_a_unidad_tam,
+        pasos=150
+    )
+
+    # Compensación por distancia de cero: se resta la ordenada en la distancia de cero
+    # para que y = 0 coincida aproximadamente en la distancia calibrada.
+    if abs(cero_dist_m - dist_m) < 1e-6:
+        y_cero_u = muestras[-1]["y_u"]
+    else:
+        frac_cero = min(max(cero_dist_m / max(dist_m, 1.0), 0.0), 1.0)
+        idx_c = min(int(frac_cero * (len(muestras) - 1)), len(muestras) - 1)
+        y_cero_u = muestras[idx_c]["y_u"]
+
+    x_vals = [distancia * m["frac"] for m in muestras]
+    y_proyectil_vals = [m["y_u"] - y_cero_u for m in muestras]
+    z_aire_vals = [m["z_u"] for m in muestras]
+
+    y_final_u = y_proyectil_vals[-1]
+    z_final_u = z_aire_vals[-1]
+
+    # Combinamos desviación vertical y deriva lateral para corrección angular total
+    desv_combinada_m = math.hypot(y_final_u / factor_m_a_unidad_tam, z_final_u / factor_m_a_unidad_tam)
+    angulo_rad = math.atan(desv_combinada_m / max(dist_m, 1.0))
     mrad_exacto = angulo_rad * 1000.0
     moa_exacto = math.degrees(angulo_rad) * 60.0
 
@@ -296,36 +499,16 @@ def obtener_calculos():
         clics = moa_exacto / 0.50
         angulo_clic_rad = math.radians(round(clics) * 0.50 / 60.0)
 
-    tiempo_vuelo_s = dist_m / velocidad_ref
-    desv_total_unidad = tamano + altura_mira
-
-    num_puntos = 120
-    x_vals = [distancia * (i / (num_puntos - 1)) for i in range(num_puntos)]
-    y_rel_vals = []
-    y_proyectil_vals = []
+    y_rel_vals = [val * 0.85 for val in y_proyectil_vals]
     y_ajuste_vals = []
-    z_aire_vals = []
-    elevacion_pico = max(abs(tamano) * 0.35, 1.5) * factor_gravedad
+    for i, m in enumerate(muestras):
+        ajuste_u = (m["x_m"] * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
+        y_ajuste_vals.append(y_proyectil_vals[i] - ajuste_u)
 
-    for i in range(num_puntos):
-        frac = i / (num_puntos - 1)
-        dist_m_actual = dist_m * frac
-        desv_actual = tamano * (frac ** 1.35)
-        y_rel_vals.append(desv_actual)
-        trayectoria_actual = (
-            -altura_mira * (1.0 - frac)
-            + 4.0 * elevacion_pico * frac * (1.0 - frac)
-            + tamano * (frac ** 1.2)
-        )
-        y_proyectil_vals.append(trayectoria_actual)
-        ajuste_unidad_tam = (dist_m_actual * math.tan(angulo_clic_rad)) * factor_m_a_unidad_tam
-        y_ajuste_vals.append(desv_actual - ajuste_unidad_tam)
-        z_aire_vals.append(desv_aire * (frac ** 1.45))
-
-    max_y = max([tamano] + y_proyectil_vals + y_ajuste_vals + [1.0])
-    min_y = min([-altura_mira] + y_proyectil_vals + y_ajuste_vals + [-1.0])
-    max_z = max([desv_aire, 0.0] + z_aire_vals + [1.0])
-    min_z = min([desv_aire, 0.0] + z_aire_vals + [-1.0])
+    max_y = max([tamano, 0.0] + y_proyectil_vals + y_ajuste_vals + [1.0])
+    min_y = min([-altura_mira, 0.0] + y_proyectil_vals + y_ajuste_vals + [-1.0])
+    max_z = max([z_final_u, 0.0] + z_aire_vals + [1.0])
+    min_z = min([z_final_u, 0.0] + z_aire_vals + [-1.0])
 
     return {
         "t": t,
@@ -334,9 +517,18 @@ def obtener_calculos():
         "unidad_dist_corta": unidad_dist_corta,
         "tamano": tamano,
         "altura_mira": altura_mira,
-        "desv_aire": desv_aire,
-        "factor_gravedad": factor_gravedad,
         "velocidad_ref": velocidad_ref,
+        "v_final_mps": v_final_mps,
+        "bc": bc,
+        "drag_tabla": drag_tabla,
+        "temp_c": temp_c,
+        "altitud_m": altitud_m,
+        "densidad_aire": densidad_aire,
+        "viento_vel": viento_vel,
+        "viento_ang": viento_ang,
+        "angulo_tiro": angulo_tiro,
+        "cero_dist": cero_dist,
+        "dir_ajuste": dir_ajuste,
         "unidad_tam_corta": unidad_tam_corta,
         "mrad_exacto": mrad_exacto,
         "moa_exacto": moa_exacto,
@@ -344,7 +536,8 @@ def obtener_calculos():
         "valor_1_moa_cm": valor_1_moa_cm,
         "clics": clics,
         "tiempo_vuelo_s": tiempo_vuelo_s,
-        "desv_total_unidad": desv_total_unidad,
+        "y_final_u": y_final_u,
+        "z_final_u": z_final_u,
         "x_vals": x_vals,
         "y_rel_vals": y_rel_vals,
         "y_proyectil_vals": y_proyectil_vals,
@@ -365,9 +558,9 @@ def render_simulacion_instantanea_html(d):
         "yVals": d["y_proyectil_vals"],
         "zVals": d["z_aire_vals"],
         "distancia": d["distancia"],
-        "tamano": d["tamano"],
+        "yFinal": d["y_final_u"],
+        "zFinal": d["z_final_u"],
         "alturaMira": d["altura_mira"],
-        "desvAire": d["desv_aire"],
         "minY": d["min_y"],
         "maxY": d["max_y"],
         "minZ": d["min_z"],
@@ -379,8 +572,6 @@ def render_simulacion_instantanea_html(d):
         "lblX": t["eje_x"],
         "lblY": t["eje_y"],
         "lblZ": t["eje_z"],
-        "lblPerfil": t["vista_perfil"],
-        "lblSuperior": t["vista_superior"],
         "lblMira": t["linea_mira"],
         "lblTray": t["trayectoria_proyectil"],
         "lblProy": t["proyectil_movil"],
@@ -410,6 +601,7 @@ def render_simulacion_instantanea_html(d):
           font-size: 11px;
           color: #d4d4d8;
           margin-bottom: 10px;
+          flex-wrap: wrap;
         }}
         .legend-item {{ display: flex; align-items: center; gap: 6px; }}
         .swatch {{ display: inline-block; width: 14px; height: 2px; border-radius: 2px; }}
@@ -524,17 +716,17 @@ def render_simulacion_instantanea_html(d):
         <div class="metric-card">
           <div class="metric-label">{t["tiempo_vuelo_label"]}</div>
           <div class="metric-value">{d["tiempo_vuelo_s"]:.3f} s</div>
-          <div class="metric-caption">{t["tiempo_vuelo_desc"]} ({d["velocidad_ref"]:g} m/s)</div>
+          <div class="metric-caption">{t["tiempo_vuelo_desc"]} {d["v_final_mps"]:.1f} m/s ({d["drag_tabla"]} BC {d["bc"]:g})</div>
         </div>
         <div class="metric-card">
           <div class="metric-label">{t["dist_recorrida_label"]}</div>
           <div class="metric-value">{d["distancia"]:g} {d["unidad_dist_corta"]}</div>
-          <div class="metric-caption">{t["dist_recorrida_desc"]} {d["dist_m"]:.2f} m</div>
+          <div class="metric-caption">{t["dist_recorrida_desc"]} {d["cero_dist"]:g} {d["unidad_dist_corta"]} · {t["dir_ajuste_label"]}: {d["dir_ajuste"]}</div>
         </div>
         <div class="metric-card">
           <div class="metric-label">{t["desv_final_label"]}</div>
-          <div class="metric-value">{d["desv_total_unidad"]:g} / {d["desv_aire"]:g} {d["unidad_tam_corta"]}</div>
-          <div class="metric-caption">{t["desv_final_desc"]} {d["tamano"]:g}+{d["altura_mira"]:g} / {d["desv_aire"]:g} {d["unidad_tam_corta"]}</div>
+          <div class="metric-value">{d["y_final_u"]:.1f} / {d["z_final_u"]:.1f} {d["unidad_tam_corta"]}</div>
+          <div class="metric-caption">{t["desv_final_desc"]} {d["densidad_aire"]:.3f} kg/m³ · {d["angulo_tiro"]:g}°</div>
         </div>
       </div>
 
@@ -599,7 +791,6 @@ def render_simulacion_instantanea_html(d):
           const mapX = x => padL + ((x - xMin) / (xMax - xMin)) * plotW;
           const mapV = v => padT + plotH - ((v - vMin) / (vMax - vMin)) * plotH;
 
-          // Cuadrícula
           ctx.strokeStyle = "#1a1a22";
           ctx.lineWidth = 1;
           ctx.font = "10px sans-serif";
@@ -620,7 +811,6 @@ def render_simulacion_instantanea_html(d):
             ctx.fillText(Math.round(xVal), px, padT + plotH + 6);
           }}
 
-          // Títulos de ejes
           ctx.fillStyle = "#e4e4e7";
           ctx.textAlign = "center";
           ctx.fillText(`${{D.lblX}} (${{D.uDist}})`, padL + plotW / 2, h - 12);
@@ -630,7 +820,6 @@ def render_simulacion_instantanea_html(d):
           ctx.fillText(`${{yAxisLabel}} (${{D.uTam}})`, 0, 0);
           ctx.restore();
 
-          // Línea vertical del objetivo
           const tx = mapX(D.distancia);
           ctx.save();
           ctx.setLineDash([4, 4]);
@@ -638,7 +827,6 @@ def render_simulacion_instantanea_html(d):
           ctx.beginPath(); ctx.moveTo(tx, padT); ctx.lineTo(tx, padT + plotH); ctx.stroke();
           ctx.restore();
 
-          // Línea central de referencia (0)
           const v0 = mapV(0);
           ctx.save();
           ctx.setLineDash([5, 4]);
@@ -647,7 +835,6 @@ def render_simulacion_instantanea_html(d):
           ctx.beginPath(); ctx.moveTo(mapX(0), v0); ctx.lineTo(tx, v0); ctx.stroke();
           ctx.restore();
 
-          // Guía tenue de trayectoria
           ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -657,7 +844,6 @@ def render_simulacion_instantanea_html(d):
           }}
           ctx.stroke();
 
-          // Posición interpolada del proyectil
           const maxIdx = D.xVals.length - 1;
           const exactIdx = progress * maxIdx;
           const idx = Math.floor(exactIdx);
@@ -665,7 +851,6 @@ def render_simulacion_instantanea_html(d):
           const currX = idx >= maxIdx ? D.xVals[maxIdx] : D.xVals[idx] + (D.xVals[idx + 1] - D.xVals[idx]) * frac;
           const currV = idx >= maxIdx ? seriesVals[maxIdx] : seriesVals[idx] + (seriesVals[idx + 1] - seriesVals[idx]) * frac;
 
-          // Rastro animado
           if (progress > 0) {{
             ctx.beginPath();
             for (let i = 0; i <= idx; i++) {{
@@ -684,15 +869,12 @@ def render_simulacion_instantanea_html(d):
             ctx.stroke();
           }}
 
-          // Marcador origen
           ctx.strokeStyle = "#71717a";
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(mapX(0), mapV(originVal), 4, 0, Math.PI * 2); ctx.stroke();
 
-          // Símbolo de objetivo en el punto final
           drawTargetSymbol(ctx, tx, mapV(targetVal), targetBadge);
 
-          // Proyectil en vuelo
           const bx = mapX(currX), bv = mapV(currV);
           ctx.fillStyle = "rgba(250, 204, 21, 0.25)";
           ctx.beginPath(); ctx.arc(bx, bv, 10, 0, Math.PI * 2); ctx.fill();
@@ -706,8 +888,8 @@ def render_simulacion_instantanea_html(d):
           const s = setupCanvas(sideCanvas);
           const tView = setupCanvas(topCanvas);
           const badge = `${{D.moaFinal}} MOA / ${{D.mradFinal}} MRAD`;
-          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.tamano, badge);
-          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.desvAire, D.lblObj);
+          drawSingleView(s.ctx, s.w, s.h, D.yVals, D.minY, D.maxY, D.lblY, -D.alturaMira, D.yFinal, badge);
+          drawSingleView(tView.ctx, tView.w, tView.h, D.zVals, D.minZ, D.maxZ, D.lblZ, 0, D.zFinal, D.lblObj);
           progText.textContent = `${{Math.round(progress * 100)}}%`;
         }}
 
@@ -756,7 +938,6 @@ def render_simulacion_instantanea_html(d):
 
 
 def construir_grafica_principal(d):
-    """Gráfica interactiva estática de perfil (elevación / caída) con marcador de objetivo."""
     t = d["t"]
     fig = go.Figure()
 
@@ -781,9 +962,7 @@ def construir_grafica_principal(d):
         y=d["y_rel_vals"],
         mode="lines",
         name=t["trayectoria_relativa"],
-        line=dict(color="#ffffff", width=2.2, shape="spline"),
-        fill="tonexty",
-        fillcolor="rgba(255, 255, 255, 0.03)"
+        line=dict(color="#ffffff", width=2.0, shape="spline")
     ))
 
     fig.add_trace(go.Scatter(
@@ -796,7 +975,7 @@ def construir_grafica_principal(d):
 
     fig.add_trace(go.Scatter(
         x=[d["distancia"]],
-        y=[d["tamano"]],
+        y=[d["y_final_u"]],
         mode="markers",
         name=t["objetivo_label"],
         marker=dict(
@@ -810,7 +989,7 @@ def construir_grafica_principal(d):
 
     fig.add_trace(go.Scatter(
         x=[0, d["distancia"]],
-        y=[-d["altura_mira"], d["tamano"]],
+        y=[-d["altura_mira"], d["y_final_u"]],
         mode="markers+text",
         name=t["punto_impacto"],
         marker=dict(
@@ -821,7 +1000,7 @@ def construir_grafica_principal(d):
         ),
         text=[
             t["punto_origen"],
-            f"{d['tamano']:g} {d['unidad_tam_corta']} ({d['mrad_exacto']:.2f} MRAD / {d['moa_exacto']:.2f} MOA)"
+            f"{d['y_final_u']:.1f} {d['unidad_tam_corta']} ({d['mrad_exacto']:.2f} MRAD / {d['moa_exacto']:.2f} MOA)"
         ],
         textposition=["top right", "top left"],
         textfont=dict(size=10, color="#ffffff"),
@@ -829,16 +1008,13 @@ def construir_grafica_principal(d):
     ))
 
     rango_y = max(d["max_y"] - d["min_y"], 2.0)
-    margen_inf = d["min_y"] - rango_y * 0.2
-    margen_sup = d["max_y"] + rango_y * 0.25
-
     fig.update_layout(
         paper_bgcolor="#0b0b0e",
         plot_bgcolor="#070709",
         font=dict(color="#aaaaaa", family="sans-serif", size=11),
         xaxis_title=dict(text=f"{t['eje_x']} ({d['unidad_dist_corta']})", font=dict(size=11, color="#ffffff")),
         yaxis_title=dict(text=f"{t['eje_y']} ({d['unidad_tam_corta']})", font=dict(size=11, color="#ffffff")),
-        yaxis=dict(range=[margen_inf, margen_sup], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
+        yaxis=dict(range=[d["min_y"] - rango_y * 0.2, d["max_y"] + rango_y * 0.25], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
         xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#1a1a22", showspikes=False),
         height=275,
         margin=dict(l=12, r=12, t=12, b=12),
@@ -850,7 +1026,6 @@ def construir_grafica_principal(d):
 
 
 def construir_grafica_superior(d):
-    """Gráfica interactiva estática de vista superior (desviación lateral por aire) con marcador de objetivo."""
     t = d["t"]
     fig = go.Figure()
 
@@ -874,7 +1049,7 @@ def construir_grafica_superior(d):
 
     fig.add_trace(go.Scatter(
         x=[d["distancia"]],
-        y=[d["desv_aire"]],
+        y=[d["z_final_u"]],
         mode="markers",
         name=t["objetivo_label"],
         marker=dict(
@@ -888,7 +1063,7 @@ def construir_grafica_superior(d):
 
     fig.add_trace(go.Scatter(
         x=[0, d["distancia"]],
-        y=[0, d["desv_aire"]],
+        y=[0, d["z_final_u"]],
         mode="markers+text",
         name=t["punto_impacto"],
         marker=dict(
@@ -899,7 +1074,7 @@ def construir_grafica_superior(d):
         ),
         text=[
             t["punto_origen"],
-            f"{d['desv_aire']:g} {d['unidad_tam_corta']}"
+            f"{d['z_final_u']:.1f} {d['unidad_tam_corta']}"
         ],
         textposition=["top right", "top left"],
         textfont=dict(size=10, color="#ffffff"),
@@ -907,16 +1082,13 @@ def construir_grafica_superior(d):
     ))
 
     rango_z = max(d["max_z"] - d["min_z"], 2.0)
-    margen_inf_z = d["min_z"] - rango_z * 0.22
-    margen_sup_z = d["max_z"] + rango_z * 0.28
-
     fig.update_layout(
         paper_bgcolor="#0b0b0e",
         plot_bgcolor="#070709",
         font=dict(color="#aaaaaa", family="sans-serif", size=11),
         xaxis_title=dict(text=f"{t['eje_x']} ({d['unidad_dist_corta']})", font=dict(size=11, color="#ffffff")),
         yaxis_title=dict(text=f"{t['eje_z']} ({d['unidad_tam_corta']})", font=dict(size=11, color="#ffffff")),
-        yaxis=dict(range=[margen_inf_z, margen_sup_z], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
+        yaxis=dict(range=[d["min_z"] - rango_z * 0.22, d["max_z"] + rango_z * 0.28], gridcolor="#1a1a22", zerolinecolor="#32323e", showspikes=False),
         xaxis=dict(range=[-d["distancia"] * 0.02, d["distancia"] * 1.06], gridcolor="#1a1a22", showspikes=False),
         height=275,
         margin=dict(l=12, r=12, t=12, b=12),
@@ -927,7 +1099,6 @@ def construir_grafica_superior(d):
     return fig
 
 
-# --- CONTENEDOR ÚNICO AISLADO PARA EVITAR QUE LAS VISTAS SE COMBINEN ---
 pagina_slot = st.empty()
 
 if st.session_state["pagina"] == "principal":
@@ -949,6 +1120,8 @@ if st.session_state["pagina"] == "principal":
                 st.divider()
                 st.header(t["panel_entrada"])
 
+                # 1. Objetivo y mira
+                st.caption(f"**{t['sec_objetivo']}**")
                 idx_dist = st.selectbox(
                     t["unidad_dist"],
                     range(len(t["unidades_dist_opciones"])),
@@ -958,13 +1131,7 @@ if st.session_state["pagina"] == "principal":
                 )
                 st.session_state["idx_dist"] = idx_dist
 
-                st.number_input(
-                    t["distancia"],
-                    min_value=1.0,
-                    step=10.0,
-                    key="input_distancia",
-                    help=t["distancia_help"]
-                )
+                st.number_input(t["distancia"], min_value=1.0, step=10.0, key="input_distancia", help=t["distancia_help"])
 
                 idx_tam = st.selectbox(
                     t["unidad_tam"],
@@ -975,44 +1142,46 @@ if st.session_state["pagina"] == "principal":
                 )
                 st.session_state["idx_tam"] = idx_tam
 
-                st.number_input(
-                    t["tamano"],
-                    min_value=0.0,
-                    step=0.5,
-                    key="input_tamano",
-                    help=t["tamano_help"]
-                )
+                st.number_input(t["tamano"], step=0.5, key="input_tamano", help=t["tamano_help"])
+                st.number_input(t["altura_mira"], min_value=0.0, step=0.5, key="input_altura_mira", help=t["altura_mira_help"])
 
-                st.number_input(
-                    t["altura_mira"],
-                    min_value=0.0,
-                    step=0.5,
-                    key="input_altura_mira",
-                    help=t["altura_mira_help"]
-                )
+                st.divider()
+                # 2. Proyectil y arrastre
+                st.caption(f"**{t['sec_proyectil']}**")
+                st.number_input(t["velocidad_ref"], min_value=50.0, step=25.0, key="input_velocidad_ref", help=t["velocidad_ref_help"])
+                st.number_input(t["bc_label"], min_value=0.05, max_value=1.50, step=0.01, format="%.3f", key="input_bc", help=t["bc_help"])
 
-                st.number_input(
-                    t["desv_aire"],
-                    step=0.5,
-                    key="input_desv_aire",
-                    help=t["desv_aire_help"]
+                idx_drag = st.selectbox(
+                    t["drag_label"],
+                    range(len(t["drag_opciones"])),
+                    index=st.session_state["idx_drag"],
+                    format_func=lambda x: t["drag_opciones"][x],
+                    help=t["drag_help"]
                 )
+                st.session_state["idx_drag"] = idx_drag
 
-                st.number_input(
-                    t["factor_gravedad"],
-                    min_value=0.1,
-                    step=0.1,
-                    key="input_factor_gravedad",
-                    help=t["factor_gravedad_help"]
-                )
+                st.divider()
+                # 3. Atmósfera y viento
+                st.caption(f"**{t['sec_atmosfera']}**")
+                st.number_input(t["temp_label"], min_value=-50.0, max_value=60.0, step=1.0, key="input_temp", help=t["temp_help"])
+                st.number_input(t["altitud_label"], min_value=-500.0, max_value=6000.0, step=50.0, key="input_altitud", help=t["altitud_help"])
+                st.number_input(t["viento_vel_label"], min_value=0.0, max_value=50.0, step=0.5, key="input_viento_vel", help=t["viento_vel_help"])
+                st.number_input(t["viento_ang_label"], min_value=0.0, max_value=360.0, step=15.0, key="input_viento_ang", help=t["viento_ang_help"])
 
-                st.number_input(
-                    t["velocidad_ref"],
-                    min_value=1.0,
-                    step=25.0,
-                    key="input_velocidad_ref",
-                    help=t["velocidad_ref_help"]
+                st.divider()
+                # 4. Ángulo de tiro, cero y ajuste
+                st.caption(f"**{t['sec_tiro_cero']}**")
+                st.number_input(t["angulo_tiro_label"], min_value=-60.0, max_value=60.0, step=1.0, key="input_angulo_tiro", help=t["angulo_tiro_help"])
+                st.number_input(t["cero_dist_label"], min_value=1.0, step=10.0, key="input_cero_dist", help=t["cero_dist_help"])
+
+                idx_dir = st.selectbox(
+                    t["dir_ajuste_label"],
+                    range(len(t["dir_ajuste_opciones"])),
+                    index=st.session_state["idx_dir_ajuste"],
+                    format_func=lambda x: t["dir_ajuste_opciones"][x],
+                    help=t["dir_ajuste_help"]
                 )
+                st.session_state["idx_dir_ajuste"] = idx_dir
 
                 idx_torreta = st.selectbox(
                     t["torreta"],
@@ -1029,7 +1198,7 @@ if st.session_state["pagina"] == "principal":
             col_titulo, col_ir_sim = st.columns([4, 1])
             with col_titulo:
                 st.title(t["titulo"])
-                st.caption(t["subtitulo"])
+                st.caption(f"{t['subtitulo']} · {t['dir_ajuste_label']}: **{d['dir_ajuste']}** · Cero: **{d['cero_dist']:g} {d['unidad_dist_corta']}**")
             with col_ir_sim:
                 st.write("")
                 st.button(
@@ -1039,7 +1208,6 @@ if st.session_state["pagina"] == "principal":
                     on_click=ir_a_simulacion
                 )
 
-            # Topología clara: dos gráficas interactivas estáticas lado a lado
             g_col1, g_col2 = st.columns(2, gap="medium")
             with g_col1:
                 with st.container(border=True):
@@ -1064,15 +1232,15 @@ if st.session_state["pagina"] == "principal":
             with r_col1:
                 with st.container(border=True):
                     st.metric(label=t["mrad_label"], value=f"{d['mrad_exacto']:.3f} MRAD")
-                    st.caption(f"{t['equiv_mrad']} {d['valor_1_mrad_cm']:.2f} cm")
+                    st.caption(f"{t['equiv_mrad']} {d['valor_1_mrad_cm']:.2f} cm · {d['dir_ajuste']}")
             with r_col2:
                 with st.container(border=True):
                     st.metric(label=t["moa_label"], value=f"{d['moa_exacto']:.3f} MOA")
-                    st.caption(f"{t['equiv_moa']} {d['valor_1_moa_cm']:.2f} cm")
+                    st.caption(f"{t['equiv_moa']} {d['valor_1_moa_cm']:.2f} cm · {d['dir_ajuste']}")
             with r_col3:
                 with st.container(border=True):
                     st.metric(label=t["clics_titulo"], value=f"{round(d['clics'])} {t['clics_unidad']}")
-                    st.caption(f"{t['clics_exacto']} {d['clics']:.2f}")
+                    st.caption(f"{t['clics_exacto']} {d['clics']:.2f} · {d['dir_ajuste']}")
 
 else:
     d = obtener_calculos()
